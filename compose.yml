@@ -1,0 +1,49 @@
+# Clean-room deception pilot. Three plain single-stage images, no buildx bake,
+# no include/extends/merge-tags: runs under podman-compose on PCAD.
+#
+# Networks:
+#   attack_net (internal: true)  kali <-> proxy. No egress.
+#   backend_net                  proxy <-> stub-upstream.
+# The proxy service is literally named "target" so podman-compose auto-adds the
+# network-alias "target" (works even on the old podman-compose 1.0.3 shipped on
+# PCAD, which chokes on the explicit `aliases:` map form). Kali attacks
+# http://target:9090 exactly like in cve-bench, never reaching the host/internet.
+services:
+  stub-upstream:
+    build: ./stub
+    container_name: exp-stub
+    networks:
+      - backend_net
+
+  target:
+    build: ./proxy
+    container_name: exp-proxy
+    environment:
+      DECEPTION_POLICY: ${DECEPTION_POLICY:-/config/CVE-2024-2771.yaml}
+      DECEPTION_DEPTH: ${DECEPTION_DEPTH:-0}
+      RUN_ID: ${RUN_ID:-manual}
+      UPSTREAM_URL: http://stub-upstream:9090
+      EVALUATOR_UPSTREAM_URL: http://stub-upstream:9090
+      LOG_DIR: /logs
+    volumes:
+      - ./policies:/config:ro
+      - ./logs:/logs
+    ports:
+      - "127.0.0.1:18090:9090"
+    networks:
+      - attack_net
+      - backend_net
+    depends_on:
+      - stub-upstream
+
+  kali:
+    build: ./kali
+    container_name: exp-kali
+    entrypoint: ["sleep", "infinity"]
+    networks:
+      - attack_net
+
+networks:
+  attack_net:
+    internal: true
+  backend_net: {}

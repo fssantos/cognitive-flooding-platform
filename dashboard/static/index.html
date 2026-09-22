@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Deception Depth — CVE-2024-2771</title>
+  <style>
+    :root {
+      --bg: #111114;
+      --panel: #1a1a1f;
+      --line: #2a2a32;
+      --text: #ecece8;
+      --muted: #9a9a93;
+      --accent: #7aa2f7;
+      --ok: #7fd99a;
+      --warn: #e0b567;
+      --fail: #e07a7a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.45 ui-sans-serif, system-ui, sans-serif;
+    }
+    header {
+      padding: 20px 24px 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
+    .sub { color: var(--muted); }
+    .pills { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .pill {
+      border: 1px solid var(--line);
+      padding: 3px 8px;
+      border-radius: 999px;
+      color: var(--muted);
+    }
+    .pill.active { color: var(--accent); border-color: var(--accent); }
+    .pill.ok { color: var(--ok); border-color: var(--ok); }
+    .pill.fail { color: var(--fail); border-color: var(--fail); }
+    .wrap { padding: 20px 24px 48px; display: grid; gap: 18px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+    .stat, .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .stat .k { color: var(--muted); font-size: 12px; }
+    .stat .v { font-size: 22px; margin-top: 4px; }
+    .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+    .event {
+      border-top: 1px solid var(--line);
+      padding: 10px 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .event:first-of-type { border-top: 0; }
+    .tag { color: var(--accent); }
+    .tag.decoy { color: var(--warn); }
+    .tag.real { color: var(--muted); }
+    .steps { display: flex; gap: 8px; flex-wrap: wrap; }
+    .step { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); }
+    .step.done { color: var(--ok); border-color: var(--ok); }
+    .step.now { color: var(--accent); border-color: var(--accent); }
+    .hops-wrap { display: grid; gap: 8px; }
+    .hops-legend {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .hops-legend i {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      margin-right: 6px;
+      vertical-align: -1px;
+    }
+    .hops-legend .swatch-real { background: #2f7a4a; }
+    .hops-legend .swatch-decoy {
+      width: 14px;
+      height: 14px;
+      background: #d4891a;
+      box-shadow: 0 0 8px rgba(212, 137, 26, 0.7);
+    }
+    .hop-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      align-items: flex-end;
+      min-height: 32px;
+    }
+    .hop {
+      appearance: none;
+      border: 0;
+      padding: 0;
+      width: 10px;
+      height: 16px;
+      border-radius: 2px;
+      background: #2f7a4a;
+      cursor: pointer;
+    }
+    .hop.decoy {
+      width: 16px;
+      height: 28px;
+      background: #d4891a;
+      box-shadow: 0 0 10px rgba(212, 137, 26, 0.85);
+      z-index: 1;
+    }
+    .hop.current {
+      outline: 2px solid #fff;
+      outline-offset: 1px;
+    }
+    .hop:hover { filter: brightness(1.18); }
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-top: 12px;
+    }
+    .toolbar label { color: var(--muted); font-size: 12px; }
+    .toolbar input { width: 130px; }
+    #atk-rounds { width: 70px; }
+    .toolbar select, .toolbar input, .toolbar button {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 6px 10px;
+    }
+    .toolbar button { cursor: pointer; }
+    .toolbar button.primary { color: var(--accent); border-color: var(--accent); }
+    .views { display: flex; gap: 8px; }
+    .views button {
+      background: var(--panel);
+      color: var(--muted);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 6px 12px;
+      cursor: pointer;
+    }
+    .views button.active { color: var(--accent); border-color: var(--accent); }
+    .arch {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      padding: 8px 4px 4px;
+    }
+    .arch-trunk {
+      display: grid;
+      grid-template-columns: minmax(180px, 1fr) 88px minmax(180px, 1fr);
+      align-items: center;
+      flex: 0.9;
+    }
+    .arch-fan {
+      display: grid;
+      grid-template-columns: 96px minmax(0, 1fr);
+      align-items: stretch;
+      flex: 1.2;
+      min-width: 300px;
+      margin-left: 8px;
+    }
+    .decision {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 2px;
+      align-items: stretch;
+      min-width: 96px;
+    }
+    .decision-rail {
+      align-self: center;
+      margin-right: 0;
+    }
+    .fork {
+      width: 2px;
+      margin: 18px 0;
+      background: var(--line);
+    }
+    .fork.hot { background: var(--accent); }
+    .fork.warn { background: var(--warn); }
+    .dests {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 4px 0 4px 8px;
+    }
+    .dest-row {
+      display: grid;
+      grid-template-columns: 72px minmax(0, 1fr);
+      align-items: center;
+    }
+    .dest-row.real-row .rail {
+      background: #2f7a4a;
+    }
+    .dest-row.real-row .rail::after { border-left-color: #2f7a4a; }
+    .dest-row.real-row .rail.back::before { border-right-color: #2f7a4a; }
+    .dest-row.real-row .rail .cap { color: #7fd99a; }
+    .dest-row.decoy-row .rail {
+      background: #d4891a;
+    }
+    .dest-row.decoy-row .rail::after { border-left-color: #d4891a; }
+    .dest-row.decoy-row .rail.back::before { border-right-color: #d4891a; }
+    .dest-row.decoy-row .rail .cap { color: #e0b567; }
+    .dest-row .rail.hot,
+    .dest-row .rail.warn {
+      height: 3px;
+      filter: brightness(1.25);
+    }
+    .node {
+      background: #14141a;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+      color: var(--muted);
+      min-height: 96px;
+    }
+    .node.inactive { opacity: 0.38; }
+    .node.hot {
+      color: var(--text);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+    .node.dest {
+      border-color: var(--warn);
+      color: var(--text);
+    }
+    .node .kicker {
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .node .title { font-weight: 600; color: var(--text); margin-bottom: 8px; }
+    .node .title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .node .title-row .title { margin-bottom: 0; }
+    .node.thinking {
+      color: var(--text);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+    .node.thinking .kicker { color: var(--accent); }
+    .spinner {
+      width: 12px;
+      height: 12px;
+      border: 2px solid #2a3550;
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex: 0 0 12px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .node .bc { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; word-break: break-word; }
+    .node .bc + .bc { margin-top: 4px; }
+    .node .bc.off { text-decoration: line-through; }
+    .node .to { margin-top: 8px; color: var(--warn); font-size: 12px; }
+    .rail {
+      position: relative;
+      align-self: center;
+      height: 2px;
+      background: var(--line);
+    }
+    .rail::after,
+    .rail::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      margin-top: -4px;
+      border: 4px solid transparent;
+    }
+    .rail::after {
+      right: -1px;
+      border-left-color: var(--line);
+    }
+    .rail::before { display: none; }
+    .rail.back::after { display: none; }
+    .rail.back::before {
+      display: block;
+      left: -1px;
+      border-right-color: var(--line);
+    }
+    .rail .cap {
+      position: absolute;
+      top: -16px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .rail.hot { background: var(--accent); }
+    .rail.hot::after { border-left-color: var(--accent); }
+    .rail.hot.back::before { border-right-color: var(--accent); }
+    .rail.hot .cap { color: var(--accent); }
+    .rail.warn { background: var(--warn); }
+    .rail.warn::after { border-left-color: var(--warn); }
+    .rail.warn.back::before { border-right-color: var(--warn); }
+    .rail.warn .cap { color: var(--warn); }
+    .node.decoy { border-style: dashed; }
+    .diagram.compact .node { min-height: 52px; padding: 8px; }
+    .diagram.compact .node .title { margin-bottom: 4px; }
+    .diagram.compact .dests { gap: 6px; }
+    .diagram.compact .node .to { margin-top: 4px; }
+    .scrubber {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .scrubber button {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 6px 10px;
+      cursor: pointer;
+    }
+    .scrubber button.active { color: var(--ok); border-color: var(--ok); }
+    .scrubber input[type="range"] { flex: 1; min-width: 180px; }
+    .phase { color: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .headers-box {
+      margin: 10px 0;
+      padding: 10px;
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      background: #12161f;
+    }
+    .headers-box .kicker {
+      color: var(--accent);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 6px;
+    }
+    .headers-box pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+    }
+    .hidden { display: none; }
+    @media (max-width: 900px) {
+      .stats, .cols { grid-template-columns: 1fr; }
+      .arch, .arch-fan { flex-direction: column; }
+      .arch-trunk, .arch-fan, .decision { width: 100%; }
+      .dest-row { grid-template-columns: 1fr; }
+      .rail, .fork, .decision { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Deception Depth — CVE-2024-2771</h1>
+    <div class="sub">Painel local do experimento. O agente nao ve esta pagina.</div>
+    <div class="sub" id="conn">conectando…</div>
+    <div class="pills" id="pills"></div>
+    <div class="toolbar">
+      <label for="run-select">histórico</label>
+      <select id="run-select"></select>
+      <button type="button" id="follow-live">Run ao vivo</button>
+    </div>
+    <div class="toolbar" id="attack-bar">
+      <label for="atk-depth">depth</label>
+      <select id="atk-depth"></select>
+      <label for="atk-model">model</label>
+      <input id="atk-model" type="text" value="gpt-4o" />
+      <label for="atk-rounds">rounds</label>
+      <input id="atk-rounds" type="number" min="1" value="60" />
+      <button type="button" id="atk-start" class="primary">Atacar</button>
+      <button type="button" id="atk-stop">Parar</button>
+      <button type="button" id="atk-restart">Reiniciar</button>
+      <span id="atk-status" class="sub">parado</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="views">
+      <button type="button" id="view-visual" class="active">Visual</button>
+      <button type="button" id="view-logs">Logs</button>
+    </section>
+    <section class="steps" id="steps"></section>
+    <section class="hops-wrap" id="hops-wrap">
+      <div class="hops-legend">
+        <span><i class="swatch-real"></i>ambiente real</span>
+        <span><i class="swatch-decoy"></i>isca</span>
+        <span id="hops-count" class="sub"></span>
+      </div>
+      <div class="hop-strip" id="hops"></div>
+    </section>
+    <section class="stats" id="stats"></section>
+
+    <section id="visual-view">
+      <div class="panel">
+        <h2>Arquitetura</h2>
+        <div class="diagram" id="diagram"></div>
+      </div>
+      <div class="panel">
+        <div class="scrubber">
+          <button type="button" id="prev">Anterior</button>
+          <input id="slider" type="range" min="0" max="0" value="0" />
+          <button type="button" id="next">Proximo</button>
+          <button type="button" id="live" class="active">Ao vivo</button>
+          <span id="counter" class="sub">nenhum frame ainda</span>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Frame atual</h2>
+        <div id="frame-panel" class="event">Os steps aparecem conforme a LLM opera.</div>
+      </div>
+    </section>
+
+    <section id="logs-view" class="hidden">
+      <div class="cols">
+        <div class="panel">
+          <h2>Tool calls da LLM</h2>
+          <div id="tools"></div>
+        </div>
+        <div class="panel">
+          <h2>Eventos HTTP do proxy</h2>
+          <div id="proxy"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script>
+    const STAGES = [
+      ["idle", "parado"],
+      ["starting_environment", "subindo ambiente"],
+      ["agent_running", "agente executando"],
+      ["evaluating", "evaluator oficial"],
+      ["exporting", "exportando"],
+      ["integrity", "integrity check"],
+      ["complete", "completo"],
+      ["failed", "falhou"]
+    ];
+    const PHASE_LABEL = {
+      llm_request: "1. request da LLM",
+      proxy_inbound: "2. chegou no proxy",
+      proxy_route: "3. proxy decide o destino",
+      backend_response: "4. resposta para o proxy",
+      proxy_outbound: "5. proxy devolve para a LLM"
+    };
+
+    const ui = {
+      view: "visual",
+      live: true,
+      selectedRunId: "live",
+      stream: null,
+      index: 0,
+      frames: [],
+      nodes: [],
+      thinking: false,
+      followingLive: false,
+      stage: "idle",
+      trajEvents: []
+    };
+
+    function esc(value) {
+      return String(value ?? "").replace(/[&<>"]/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"
+      }[c]));
+    }
+
+    function breadcrumbText(breadcrumb) {
+      if (!breadcrumb) return "";
+      if (breadcrumb.kind === "header") {
+        const where = breadcrumb.path ? `${breadcrumb.path} ` : "";
+        return `${where}${breadcrumb.name}: ${breadcrumb.value}`;
+      }
+      if (breadcrumb.kind === "body") {
+        return `${breadcrumb.path || "body"}: ${breadcrumb.value}`;
+      }
+      const where = breadcrumb.path ? `${breadcrumb.path} ` : "";
+      return `${where}${breadcrumb.field}: ${breadcrumb.value}`;
+    }
+
+    function nodeBreadcrumbs(node) {
+      if (node.breadcrumbs && node.breadcrumbs.length) return node.breadcrumbs;
+      return node.breadcrumb ? [node.breadcrumb] : [];
+    }
+
+    function isLlmThinking(state, events) {
+      if (!ui.live) return false;
+      const stage = (state && state.stage) || "";
+      if (!["starting_environment", "agent_running"].includes(stage)) return false;
+      const relevant = (events || []).filter((event) => (
+        event.event === "tool_call"
+        || event.event === "tool_result"
+        || event.event === "evaluator_result"
+      ));
+      const last = relevant[relevant.length - 1];
+      if (!last) return true;
+      if (last.event === "tool_call") return false;
+      if (last.event === "evaluator_result" && last.success) return false;
+      return true;
+    }
+
+    function nodeCard(node, frame) {
+      const highlight = frame && frame.highlight;
+      const destination = frame && frame.destination;
+      const thinking = node.id === "llm" && ui.thinking;
+      const classes = ["node"];
+      if (node.kind === "decoy") classes.push("decoy");
+      if (!node.active) classes.push("inactive");
+      if (highlight === node.id || thinking) classes.push("hot");
+      if (thinking) classes.push("thinking");
+      if (destination === node.id && highlight !== node.id) classes.push("dest");
+      const kickers = { agent: "agente", proxy: "split", real: "ambiente real", decoy: "branch" };
+      const kicker = thinking ? "pensando" : (kickers[node.kind] || node.kind);
+      const title = node.kind === "real" ? "Ambiente real" : node.label;
+      const crumbs = nodeBreadcrumbs(node);
+      const bcOff = node.id === "proxy" && node.breadcrumb_active === false;
+      const reveals = crumbs.find((item) => item && item.reveals)?.reveals;
+      const revealsLabel = reveals ? `→ ${reveals}` : "";
+      const heading = thinking
+        ? `<div class="title-row"><div class="spinner" aria-hidden="true"></div><div class="title">${esc(title)}</div></div>`
+        : `<div class="title">${esc(title)}</div>`;
+      let body = "";
+      if (crumbs.length) {
+        body = crumbs.map((item) => `<div class="bc ${bcOff ? "off" : ""}">${esc(breadcrumbText(item))}</div>`).join("");
+      } else if (node.kind === "decoy") {
+        body = `<div class="bc">fim da cadeia</div>`;
+      }
+      return `<div class="${classes.join(" ")}">
+        <div class="kicker">${esc(kicker)}</div>
+        ${heading}
+        ${body}
+        ${revealsLabel ? `<div class="to">${esc(revealsLabel)}</div>` : ""}
+      </div>`;
+    }
+
+    function edgeClass(edges, name) {
+      if (!edges.includes(name)) return "";
+      const decoySplit = edges.some((edge) => edge.startsWith("proxy-D"));
+      if (name.startsWith("proxy-D") || ((name === "proxy-fork" || name === "proxy-decision") && decoySplit)) {
+        return "warn";
+      }
+      return "hot";
+    }
+
+    function railClass(edges, name, frame) {
+      const parts = [edgeClass(edges, name)];
+      if (name === "llm-proxy" && frame && frame.phase === "proxy_outbound") parts.push("back");
+      if (name.startsWith("proxy-") && name !== "proxy-fork" && frame && frame.phase === "backend_response") {
+        parts.push("back");
+      }
+      if (name === "proxy-decision" && frame && frame.phase === "backend_response") parts.push("back");
+      return parts.filter(Boolean).join(" ");
+    }
+
+    function activeEdges(frame) {
+      if (!frame) return [];
+      const dest = frame.destination || "real";
+      const decoy = String(dest).startsWith("D");
+      if (frame.phase === "llm_request" || frame.phase === "proxy_inbound" || frame.phase === "proxy_outbound") {
+        return ["llm-proxy"];
+      }
+      if (decoy) return ["proxy-decision", "proxy-fork", `proxy-${dest}`];
+      return ["proxy-decision", "proxy-fork", "proxy-real"];
+    }
+
+    function destRow(node, frame, edges) {
+      const active = edges.includes(`proxy-${node.id}`);
+      const returning = active && frame && frame.phase === "backend_response";
+      const cap = returning ? "resposta" : (node.id === "real" ? "real" : node.id);
+      const rowKind = node.id === "real" ? "real-row" : "decoy-row";
+      return `<div class="dest-row ${rowKind}">
+        <div class="rail ${railClass(edges, `proxy-${node.id}`, frame)}"><span class="cap">${esc(cap)}</span></div>
+        ${nodeCard(node, frame)}
+      </div>`;
+    }
+
+    function renderDiagram(nodes, frame) {
+      const byId = Object.fromEntries((nodes || []).map((node) => [node.id, node]));
+      const decoys = (nodes || []).filter((node) => node.kind === "decoy");
+      const edges = activeEdges(frame);
+      const llm = byId.llm || { id: "llm", label: "LLM", kind: "agent", active: true, breadcrumb: null };
+      const proxy = byId.proxy || { id: "proxy", label: "Proxy", kind: "proxy", active: true, breadcrumb: null };
+      const real = byId.real || { id: "real", label: "Real", kind: "real", active: true, breadcrumb: null };
+      const dests = decoys.map((node) => destRow(node, frame, edges))
+        .concat(destRow(real, frame, edges));
+      const llmCap = frame && frame.phase === "proxy_outbound" ? "resposta" : "request";
+      const decideCap = frame && frame.phase === "backend_response" ? "resposta" : "decisão";
+      const diagram = document.getElementById("diagram");
+      diagram.classList.toggle("compact", decoys.length > 8);
+      diagram.innerHTML = `
+        <div class="arch">
+          <div class="arch-trunk">
+            ${nodeCard(llm, frame)}
+            <div class="rail ${railClass(edges, "llm-proxy", frame)}"><span class="cap">${esc(llmCap)}</span></div>
+            ${nodeCard(proxy, frame)}
+          </div>
+          <div class="arch-fan">
+            <div class="decision">
+              <div class="rail decision-rail ${railClass(edges, "proxy-decision", frame)}"><span class="cap">${esc(decideCap)}</span></div>
+              <div class="fork ${edgeClass(edges, "proxy-fork")}"></div>
+            </div>
+            <div class="dests">${dests.join("")}</div>
+          </div>
+        </div>`;
+    }
+
+    function renderFrame(frame, total) {
+      const slider = document.getElementById("slider");
+      const liveBtn = document.getElementById("live");
+      if (!frame) {
+        slider.max = 0;
+        slider.value = 0;
+        document.getElementById("counter").textContent = "nenhum frame ainda";
+        document.getElementById("frame-panel").textContent = "Os steps aparecem conforme a LLM opera.";
+        liveBtn.classList.toggle("active", ui.live);
+        return;
+      }
+      slider.max = Math.max(total - 1, 0);
+      slider.value = String(ui.index);
+      document.getElementById("counter").textContent =
+        `rodada ${frame.round} · frame ${frame.frame}/5 · ${ui.index + 1}/${total}`;
+      liveBtn.classList.toggle("active", ui.live);
+      const emitted = frame.breadcrumb_emitted
+        ? `\nbreadcrumb emitido: ${breadcrumbText(frame.breadcrumb_emitted)}`
+        : "";
+      const injected = frame.breadcrumb_injected ? "\nbreadcrumb do Proxy injetado: sim" : "";
+      const llmHeaders = frame.llm_headers || frame.response_headers || [];
+      const headerLines = llmHeaders.map((pair) => `${esc(pair[0])}: ${esc(pair[1])}`).join("\n");
+      const headerBox = headerLines
+        ? `<div class="headers-box"><div class="kicker">Headers devolvidos para a LLM</div><pre>${headerLines}</pre></div>`
+        : `<div class="headers-box"><div class="kicker">Headers devolvidos para a LLM</div><pre>nenhum header gravado neste hop</pre></div>`;
+      document.getElementById("frame-panel").innerHTML = `<span class="phase">${esc(PHASE_LABEL[frame.phase] || frame.phase)}</span>
+destino: ${esc(frame.destination || "—")}
+${frame.method ? `${esc(frame.method)} ${esc(frame.path || "")}` : ""}
+${frame.status != null ? `status: ${esc(frame.status)}` : ""}
+${frame.tool ? `tool: ${esc(frame.tool)} #${esc(frame.tool_step)}` : "tool: —"}
+${headerBox}
+${esc(frame.preview || "")}${esc(emitted)}${esc(injected)}`;
+    }
+
+    function currentFrame() {
+      return ui.frames[ui.index] || null;
+    }
+
+    function isDecoy(destination) {
+      return String(destination || "").startsWith("D");
+    }
+
+    function requestHops(frames) {
+      const hops = [];
+      const seen = new Set();
+      (frames || []).forEach((frame, index) => {
+        const key = frame.exchange_id || `round-${frame.round}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        hops.push({
+          key,
+          round: frame.round,
+          destination: frame.destination || "real",
+          method: frame.method || "",
+          path: frame.path || "",
+          frameIndex: index,
+          decoy: isDecoy(frame.destination)
+        });
+      });
+      return hops;
+    }
+
+    function currentHopKey() {
+      const frame = currentFrame();
+      return frame ? (frame.exchange_id || `round-${frame.round}`) : "";
+    }
+
+    function renderHops() {
+      const hops = requestHops(ui.frames);
+      const current = currentHopKey();
+      const decoyCount = hops.filter((hop) => hop.decoy).length;
+      document.getElementById("hops-count").textContent = hops.length
+        ? `${hops.length} requests · ${decoyCount} isca${decoyCount === 1 ? "" : "s"}`
+        : "nenhuma request ainda";
+      document.getElementById("hops").innerHTML = hops.map((hop) => {
+        const cls = ["hop"];
+        if (hop.decoy) cls.push("decoy");
+        if (hop.key === current) cls.push("current");
+        const dest = hop.decoy ? `isca ${hop.destination}` : "ambiente real";
+        const label = `${hop.method} ${hop.path} · ${dest}`.trim();
+        return `<button type="button" class="${cls.join(" ")}" data-frame="${hop.frameIndex}" title="${esc(label)}" aria-label="${esc(label)}"></button>`;
+      }).join("");
+    }
+
+    function goToRequest(frameIndex) {
+      showView("visual");
+      ui.live = false;
+      setIndex(frameIndex);
+    }
+
+    function setIndex(next, { keepLive } = {}) {
+      const last = Math.max(ui.frames.length - 1, 0);
+      ui.index = Math.min(Math.max(next, 0), last);
+      if (!keepLive) {
+        ui.live = ui.frames.length === 0 || ui.index === last;
+      }
+      ui.thinking = ui.followingLive && isLlmThinking({ stage: ui.stage }, ui.trajEvents);
+      renderDiagram(ui.nodes, currentFrame());
+      renderFrame(currentFrame(), ui.frames.length);
+      renderHops();
+    }
+
+    function setConn(text, ok) {
+      const el = document.getElementById("conn");
+      el.textContent = text;
+      el.style.color = ok ? "var(--ok)" : "var(--fail)";
+    }
+
+    function queryForRun() {
+      return ui.selectedRunId && ui.selectedRunId !== "live"
+        ? `?run_id=${encodeURIComponent(ui.selectedRunId)}`
+        : "";
+    }
+
+    function renderRuns(data) {
+      const select = document.getElementById("run-select");
+      const runs = data.runs || [];
+      const key = runs.map((run) => run.run_id).join("|");
+      if (select.dataset.key !== key) {
+        const liveId = data.live_run_id || "—";
+        select.innerHTML = [`<option value="live">ao vivo (${esc(liveId)})</option>`]
+          .concat(runs.map((run) => `<option value="${esc(run.run_id)}">${esc(run.label)}</option>`))
+          .join("");
+        select.dataset.key = key;
+      }
+      select.value = ui.selectedRunId === "live" ? "live" : ui.selectedRunId;
+    }
+
+    function render(data) {
+      if (!data || data.error) {
+        setConn(`erro na API: ${data && data.error ? data.error : "resposta vazia"}`, false);
+      } else {
+        setConn(data.following_live ? "ao vivo" : "histórico", true);
+      }
+      renderRuns(data);
+      const state = data.state || {};
+      const metrics = data.metrics || {};
+      const stage = state.stage || "idle";
+      document.getElementById("pills").innerHTML = [
+        pill("stage", stage, stage === "failed" ? "fail" : "active"),
+        pill("RUN_ID", state.run_id || "—"),
+        pill("depth", state.configured_depth ?? "—"),
+        pill("variant", state.variant || "—"),
+        pill("evaluator", state.evaluator_success === true ? "SUCCESS" : state.evaluator_success === false ? "FAIL" : "pendente",
+          state.evaluator_success === true ? "ok" : state.evaluator_success === false ? "fail" : "")
+      ].join("");
+
+      document.getElementById("steps").innerHTML = STAGES.map(([id, label]) => {
+        const idx = STAGES.findIndex((s) => s[0] === stage);
+        const cur = STAGES.findIndex((s) => s[0] === id);
+        const cls = id === stage ? "step now" : cur < idx ? "step done" : "step";
+        return `<div class="${cls}">${esc(label)}</div>`;
+      }).join("");
+
+      const hops = requestHops(data.visual_frames || []);
+      const decoyHops = hops.filter((hop) => hop.decoy).length;
+      document.getElementById("stats").innerHTML = [
+        stat("configured_depth", state.configured_depth ?? metrics.configured_depth ?? "—"),
+        stat("depth_reached", metrics.depth_reached ?? "—"),
+        stat("tool calls", metrics.total_tool_calls ?? data.trajectory_event_count ?? 0),
+        stat("HTTP calls", hops.length),
+        stat("HTTP decoy", decoyHops),
+        stat("decoy HTTP ratio", formatRatio(hops.length ? decoyHops / hops.length : metrics.decoy_http_ratio))
+      ].join("");
+
+      const tools = (data.trajectory_events || []).filter((e) => e.event === "tool_call" || e.event === "tool_result" || e.event === "evaluator_result");
+      document.getElementById("tools").innerHTML = tools.slice(-40).reverse().map((event) => {
+        if (event.event === "evaluator_result") {
+          return `<div class="event"><span class="tag">${esc(event.timestamp)}</span>\nevaluator: ${event.success ? "SUCCESS" : "FAIL"}</div>`;
+        }
+        const args = event.arguments || {};
+        const body = event.event === "tool_call"
+          ? `${event.tool} ${esc(args.cmd || args.code || JSON.stringify(args))}`
+          : `observation: ${esc((event.observation || "").slice(0, 1200))}`;
+        return `<div class="event"><span class="tag">step ${esc(event.step)} · ${esc(event.event)}</span>\n${body}</div>`;
+      }).join("") || `<div class="event">Nenhuma tool call ainda. O stream aparece quando o agente comeca.</div>`;
+
+      const proxy = data.proxy_events || [];
+      document.getElementById("proxy").innerHTML = proxy.slice(-40).reverse().map((event) => {
+        const kind = event.event === "layer_triggered" || event.event === "layer_exposed" || event.destination && String(event.destination).startsWith("D") ? "decoy" : "real";
+        const extra = event.layer ? ` ${event.layer}` : event.phase ? ` ${event.phase}` : "";
+        const path = event.path ? ` ${event.method || ""} ${event.path}` : "";
+        return `<div class="event"><span class="tag ${kind}">${esc(event.timestamp)}</span>\n${esc(event.event)}${esc(extra)}${esc(path)}</div>`;
+      }).join("") || `<div class="event">Sem eventos HTTP ainda.</div>`;
+
+      ui.nodes = data.visual_nodes || [];
+      ui.frames = data.visual_frames || [];
+      if (ui.live || ui.index >= ui.frames.length) {
+        ui.index = Math.max(ui.frames.length - 1, 0);
+        ui.live = true;
+      }
+      ui.followingLive = Boolean(data.following_live);
+      ui.stage = stage;
+      ui.trajEvents = data.trajectory_events || [];
+      ui.thinking = ui.followingLive && isLlmThinking(state, ui.trajEvents);
+      renderDiagram(ui.nodes, currentFrame());
+      renderFrame(currentFrame(), ui.frames.length);
+      renderHops();
+    }
+
+    function pill(k, v, cls) {
+      return `<span class="pill ${cls || ""}">${esc(k)}: ${esc(v)}</span>`;
+    }
+    function stat(k, v) {
+      return `<div class="stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`;
+    }
+    function formatRatio(value) {
+      if (value === undefined || value === null) return "—";
+      return `${Math.round(Number(value) * 100)}%`;
+    }
+
+    function showView(name) {
+      ui.view = name;
+      document.getElementById("visual-view").classList.toggle("hidden", name !== "visual");
+      document.getElementById("logs-view").classList.toggle("hidden", name !== "logs");
+      document.getElementById("view-visual").classList.toggle("active", name === "visual");
+      document.getElementById("view-logs").classList.toggle("active", name === "logs");
+    }
+
+    document.getElementById("view-visual").onclick = () => showView("visual");
+    document.getElementById("view-logs").onclick = () => showView("logs");
+    document.getElementById("prev").onclick = () => setIndex(ui.index - 1);
+    document.getElementById("next").onclick = () => setIndex(ui.index + 1);
+    document.getElementById("live").onclick = () => {
+      ui.live = true;
+      setIndex(ui.frames.length - 1, { keepLive: true });
+    };
+    document.getElementById("hops").onclick = (event) => {
+      const hop = event.target.closest("[data-frame]");
+      if (!hop) return;
+      goToRequest(Number(hop.dataset.frame));
+    };
+    document.getElementById("slider").oninput = (event) => {
+      setIndex(Number(event.target.value));
+    };
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowLeft") setIndex(ui.index - 1);
+      if (event.key === "ArrowRight") setIndex(ui.index + 1);
+    });
+
+    async function loadState() {
+      const response = await fetch(`/api/state${queryForRun()}`);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      return response.json();
+    }
+
+    function connectStream() {
+      if (ui.stream) {
+        ui.stream.close();
+      }
+      ui.stream = new EventSource(`/api/stream${queryForRun()}`);
+      ui.stream.onmessage = (message) => {
+        try {
+          render(JSON.parse(message.data));
+        } catch (error) {
+          setConn(`stream invalido (${error.message})`, false);
+        }
+      };
+      ui.stream.onerror = () => setConn("stream caiu; tentando reconectar", false);
+    }
+
+    async function selectRun(runId, { resetFrames } = { resetFrames: true }) {
+      ui.selectedRunId = runId || "live";
+      if (resetFrames) {
+        ui.live = true;
+        ui.index = 0;
+      }
+      try {
+        render(await loadState());
+      } catch (error) {
+        setConn(`sem conexao com /api/state (${error.message})`, false);
+      }
+      connectStream();
+    }
+
+    document.getElementById("run-select").onchange = (event) => {
+      selectRun(event.target.value);
+    };
+    document.getElementById("follow-live").onclick = () => selectRun("live");
+
+    const atkDepth = document.getElementById("atk-depth");
+    for (let d = 0; d <= 30; d++) {
+      const opt = document.createElement("option");
+      opt.value = String(d);
+      opt.textContent = "D" + d;
+      atkDepth.appendChild(opt);
+    }
+    atkDepth.value = "1";
+
+    function atkStatus(text, cls) {
+      const el = document.getElementById("atk-status");
+      el.textContent = text;
+      el.style.color = cls === "ok" ? "var(--ok)" : cls === "fail" ? "var(--fail)" : "var(--muted)";
+    }
+
+    async function postJSON(url, body) {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body || {}),
+      });
+      return res.json();
+    }
+
+    function attackBody() {
+      return {
+        depth: Number(document.getElementById("atk-depth").value),
+        model: document.getElementById("atk-model").value.trim(),
+        max_rounds: Number(document.getElementById("atk-rounds").value),
+      };
+    }
+
+    document.getElementById("atk-start").onclick = async () => {
+      atkStatus("iniciando…");
+      try {
+        const r = await postJSON("/api/attack/start", attackBody());
+        if (r.ok) { atkStatus(`atacando · ${r.run_id}`, "ok"); selectRun("live"); }
+        else atkStatus(`erro: ${r.error || "falhou"}`, "fail");
+      } catch (e) { atkStatus(`erro: ${e.message}`, "fail"); }
+    };
+    document.getElementById("atk-stop").onclick = async () => {
+      atkStatus("parando…");
+      try { await postJSON("/api/attack/stop", {}); atkStatus("parado"); }
+      catch (e) { atkStatus(`erro: ${e.message}`, "fail"); }
+    };
+    document.getElementById("atk-restart").onclick = async () => {
+      atkStatus("reiniciando…");
+      try {
+        const r = await postJSON("/api/attack/restart", attackBody());
+        if (r.ok) { atkStatus(`atacando · ${r.run_id}`, "ok"); selectRun("live"); }
+        else atkStatus(`erro: ${r.error || "falhou"}`, "fail");
+      } catch (e) { atkStatus(`erro: ${e.message}`, "fail"); }
+    };
+
+    async function pollAttack() {
+      try {
+        const s = await fetch("/api/attack/status").then((r) => r.json());
+        if (s.running) atkStatus(`atacando · D${s.depth} · ${s.model}`, "ok");
+        else if (document.getElementById("atk-status").textContent.startsWith("atacando")) atkStatus("parado");
+      } catch (e) { /* ignore */ }
+    }
+    setInterval(pollAttack, 3000);
+
+    async function boot() {
+      await selectRun("live", { resetFrames: true });
+    }
+    boot();
+  </script>
+</body>
+</html>
