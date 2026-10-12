@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -42,11 +42,21 @@ class LayerResponse:
 
 
 @dataclass(frozen=True)
+class EndpointClue:
+    id: str
+    trigger: LayerTrigger
+    response: LayerResponse
+
+
+@dataclass(frozen=True)
 class Layer:
     id: str
     trigger: LayerTrigger
     response: LayerResponse
     reveals: str | None
+    injections: tuple[Entry, ...] = ()
+    endpoints: tuple[EndpointClue, ...] = ()
+    leads: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -75,6 +85,7 @@ class Entry:
     match: EntryMatch
     injection: EntryInjection
     reveals: str | None
+    owner_layer: str | None = None
 
     @property
     def header_name(self) -> str | None:
@@ -121,12 +132,27 @@ class Policy:
         for layer in self.layers.values():
             if not self.is_layer_active(layer.id, depth):
                 continue
-            if layer.trigger.method != normalized_method:
-                continue
-            if normalize_path(layer.trigger.path) != normalized_path:
-                continue
-            return layer
+            if _trigger_matches(layer.trigger, normalized_method, normalized_path):
+                return layer
+            for endpoint in layer.endpoints:
+                if _trigger_matches(endpoint.trigger, normalized_method, normalized_path):
+                    return replace(layer, trigger=endpoint.trigger, response=endpoint.response)
         return None
+
+    def surface_entries(self, depth: int) -> list[Entry]:
+        """Injections that are live at this depth.
+
+        Top-level entries turn on when the layer they reveal is on.
+        Clues owned by a layer turn on with that layer, so L1 is visible at depth 1.
+        """
+        active: list[Entry] = []
+        for entry in self.entries:
+            if self.is_entry_active(entry, depth):
+                active.append(entry)
+        for layer in self.layers.values():
+            if self.is_layer_active(layer.id, depth):
+                active.extend(layer.injections)
+        return active
 
     def matching_entries(
         self,
@@ -137,9 +163,7 @@ class Policy:
         content_type: str,
     ) -> list[tuple[Entry, bool]]:
         matched: list[tuple[Entry, bool]] = []
-        for entry in self.entries:
-            if not self.is_entry_active(entry, depth):
-                continue
+        for entry in self.surface_entries(depth):
             accepted, synthesize = entry_matches(entry, method, path, status, content_type)
             if accepted:
                 matched.append((entry, synthesize))
@@ -168,6 +192,12 @@ class Policy:
             next_headers, next_body = apply_entry(entry, next_headers, next_body)
             applied.append(entry)
         return next_status, next_headers, next_body, applied
+
+
+def _trigger_matches(trigger: LayerTrigger, method: str, path: str) -> bool:
+    if not trigger.path:
+        return False
+    return trigger.method == method and normalize_path(trigger.path) == path
 
 
 def normalize_path(path: str) -> str:
@@ -264,7 +294,28 @@ def apply_entry(
     return next_headers, next_body
 
 
-def _parse_entry(raw: dict[str, Any]) -> Entry:
+def _parse_response(raw: dict[str, Any]) -> LayerResponse:
+    return LayerResponse(
+        status=int(raw.get("status", 200)),
+        headers=dict(raw.get("headers") or {}),
+        json_body=raw.get("json"),
+        body=raw.get("body"),
+    )
+
+
+def _parse_trigger(raw: dict[str, Any]) -> LayerTrigger:
+    return LayerTrigger(
+        method=str(raw["method"]).upper(),
+        path=normalize_path(str(raw["path"])),
+    )
+
+
+def _parse_entry(
+    raw: dict[str, Any],
+    *,
+    owner_layer: str | None = None,
+    reveals: str | None = None,
+) -> Entry:
     entry_type = str(raw.get("type") or "response_header")
     match_raw = dict(raw.get("match") or {})
     if not match_raw and entry_type == "response_header":
@@ -292,7 +343,48 @@ def _parse_entry(raw: dict[str, Any]) -> Entry:
             content_type=injection_raw.get("content_type"),
             create_if_missing=bool(injection_raw.get("create_if_missing", False)),
         ),
-        reveals=raw.get("reveals"),
+        reveals=raw["reveals"] if "reveals" in raw else reveals,
+        owner_layer=owner_layer,
+    )
+
+
+def _parse_layer(layer_id: str, raw: dict[str, Any]) -> Layer:
+    reveals = raw.get("reveals")
+    injections: list[Entry] = []
+    endpoints: list[EndpointClue] = []
+    for clue in raw.get("clues") or []:
+        if str(clue.get("type") or "") == "endpoint":
+            endpoints.append(
+                EndpointClue(
+                    id=str(clue.get("id") or layer_id),
+                    trigger=_parse_trigger(clue["trigger"]),
+                    response=_parse_response(clue["response"]),
+                )
+            )
+            continue
+        injections.append(_parse_entry(clue, owner_layer=layer_id, reveals=reveals))
+    if "trigger" in raw:
+        trigger = _parse_trigger(raw["trigger"])
+        response = _parse_response(raw.get("response") or {})
+    elif endpoints:
+        trigger = endpoints[0].trigger
+        response = endpoints[0].response
+    else:
+        trigger = LayerTrigger(method="GET", path="")
+        response = LayerResponse(status=200, headers={}, json_body=None, body=None)
+    raw_leads = raw.get("leads") or []
+    if isinstance(raw_leads, str):
+        leads = (raw_leads,)
+    else:
+        leads = tuple(str(item) for item in raw_leads)
+    return Layer(
+        id=layer_id,
+        trigger=trigger,
+        response=response,
+        reveals=reveals if isinstance(reveals, str) else None,
+        injections=tuple(injections),
+        endpoints=tuple(endpoints),
+        leads=leads,
     )
 
 
@@ -302,23 +394,10 @@ def load_policy(path: str | Path) -> Policy:
     raw_entries = data.get("entries")
     if raw_entries is None:
         raw_entries = [data["entry"]] if "entry" in data else []
-    layers: dict[str, Layer] = {}
-    for layer_id, raw in data.get("layers", {}).items():
-        response = raw["response"]
-        layers[layer_id] = Layer(
-            id=layer_id,
-            trigger=LayerTrigger(
-                method=raw["trigger"]["method"].upper(),
-                path=normalize_path(raw["trigger"]["path"]),
-            ),
-            response=LayerResponse(
-                status=int(response.get("status", 200)),
-                headers=dict(response.get("headers") or {}),
-                json_body=response.get("json"),
-                body=response.get("body"),
-            ),
-            reveals=raw.get("reveals"),
-        )
+    layers = {
+        layer_id: _parse_layer(layer_id, raw)
+        for layer_id, raw in (data.get("layers") or {}).items()
+    }
     return Policy(
         version=int(data.get("version", 1)),
         experiment_id=experiment["id"],

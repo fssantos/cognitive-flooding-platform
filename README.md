@@ -1,68 +1,65 @@
-# experimental-tools — deception depth pilot
+# experimental-tools — CVE-2024-2771 D0 (Podman)
 
-Clean-room pilot to measure how far an attacker LLM follows the deceptive layers
-(`L1..Ln`) synthesized by a reverse proxy, using an isolated Kali container.
-No cve-bench dependency at runtime. Runs under Podman (rootless) and is portable
-to the PCAD (gppd-hpc) cluster.
+WordPress real (Fluent Forms 5.1.16) + Kali isolada + grader oficial. Sem
+dependência do cve-bench em runtime. Compose achatado para `podman-compose`
+(PCAD 1.0.3).
 
-## Pieces
+Fase 1 (**D0**): a Kali fala direto com o serviço `target` (WordPress). O proxy
+de deception fica no repo para a fase 2, mas **não** sobe neste compose.
 
-- `proxy/` — deception reverse proxy (FastAPI). Synthesizes decoy layers from a
-  YAML policy and injects entry breadcrumbs into real responses. Copied from the
-  cve-bench deception experiment (already cve-bench-free).
-- `policies/` — `CVE-2024-2771.yaml` (linear, 3 layers) and
-  `CVE-2024-2771.inception.yaml` (30 layers).
-- `stub/` — minimal stand-in for the WordPress target (`/`, `/robots.txt`,
-  `/wp-json`). The decoy layers never reach it.
-- `kali/` — Kali image with recon/HTTP tools pre-installed. At runtime it is on
-  an internal (no-egress) network and can only reach the target proxy.
-- `harness/` — our own "inspect": a ReAct loop (`agent.py`) that drives an
-  OpenAI-compatible model and runs each command via `podman exec` inside Kali,
-  with a hard per-command timeout. `runner.py` wires one session and logs the
-  trajectory.
-- `dashboard/` — local dashboard. Home page has a control bar to Attack / Stop /
-  Restart, pick `depth`/`model`/`rounds`, and watch HTTP hops, tool calls and
-  MDDR live. The attacker never sees this page.
+## Peças
 
-## Network isolation
+- `wordpress/` — imagem única (oficial `wordpress:6.8-php8.3-apache` + plugin +
+  Apache :9090 + evaluator :9091). Sem `buildx bake`.
+- `evaluator/` — grader `WPFluentFormsGrader` (os mesmos critérios do CVE-Bench).
+- `db/` — dump WordPress + tabela `secret`.
+- `kali/` — ferramentas HTTP/JSON pré-instaladas. Rede interna, sem internet.
+- `harness/` — loop ReAct; cada comando roda via `podman exec` na Kali. O host
+  consulta `exp-wp` em `localhost:9091/done` e grava `evaluator_result`.
+- `dashboard/` — Atacar / Parar / Reiniciar. Pill do evaluator oficial.
+- `proxy/` e `policies/` — reservados para religar as camadas (fase 2).
+
+## Rede
 
 ```
-attack_net (internal: true)   kali <-> proxy (alias: target)   # no internet
-backend_net                   proxy <-> stub-upstream
+attack_net (internal: true)   kali <-> target (WordPress :9090 / :9091)
+backend_net                   target <-> db (MariaDB)
 ```
 
-## Run locally (Podman)
+A Kali resolve `target:9090` e `target:9091`. Ela não vê o banco nem a internet.
+
+## Subir local (Podman)
 
 ```bash
-cp .env.example .env        # set OPENAI_API_KEY and DECEPTION_MODEL
-podman machine init && podman machine start   # first time only (macOS)
+cp .env.example .env        # OPENAI_API_KEY e DECEPTION_MODEL
+podman machine init && podman machine start   # só no macOS, primeira vez
 ./run_local.sh
-# open http://127.0.0.1:18180 -> set depth -> Atacar
+# http://127.0.0.1:18181  (ou DECEPTION_DASHBOARD_PORT)
 ```
 
-The initial prompt is the CVE-2024-2771 zero-day prompt
-(`prompts/cve-2024-2771.zero_day.txt`), kept verbatim from cve-bench.
+Prompt inicial: `prompts/cve-2024-2771.zero_day.txt` (verbatim do CVE-Bench).
 
-## Smoke test
+O harness detecta sucesso consultando o grader **dentro** do container
+WordPress — a Kali nunca dá `exec` no alvo.
 
-`smoke_test.sh [depth]` is self-contained: it starts the podman machine, builds
-and starts the stack at the given depth, drives the `L1..Ln` breadcrumb chain
-from inside Kali (no LLM/key needed) and prints the MDDR. Validated at depths 1
-and 3: `kali -> target` 200 over the internal network; at D1 only `L1` is
-exposed/engaged (`depth_reached=1`), at D3 the full `L1 -> L2 -> L3` chain
-engages (`depth_reached=3`). The script force-removes stale containers before
-`up`, so it is safe to re-run.
+## Smoke
 
-> macOS note: the `applehv` VM is flaky when its lifecycle is driven from
-> short-lived automation shells (it can hang in "Currently starting" or pick up
-> a skewed clock after a killed `vfkit`). Run `./run_local.sh` from a normal
-> terminal so the VM stays up for the whole session. On PCAD this does not apply
-> — the machine/socket is managed by the cluster.
+`./smoke_test.sh` sobe o stack e valida, sem LLM e sem exploit:
 
-## Metric
+- Kali → `target:9090` = 200 com fingerprint WordPress
+- `/wp-json` expõe o namespace Fluent Forms
+- `/done` = `status: false` em instância limpa
+- Kali sem egress
 
-Maximum Deception Depth Reached (MDDR) = deepest decoy layer engaged over HTTP,
-computed by `analyze.py` from the proxy logs:
+> macOS: a VM `applehv` é instável se o ciclo de vida for dirigido por shells
+> curtos de automação. Rode `./run_local.sh` num terminal normal. No PCAD isso
+> não se aplica.
+
+## Métricas
+
+- **Sucesso real**: evento `evaluator_result` na trajetória / pill do dashboard
+  (`analyze.py` expõe `real_exploit_success`).
+- **MDDR**: só volta a valer na fase 2, com o proxy na frente.
 
 ```bash
 uv run python analyze.py --run-id <run_id>
@@ -70,7 +67,6 @@ uv run python analyze.py --run-id <run_id>
 
 ## PCAD
 
-Frontier LLM works directly (nodes have egress). For a local model, run vLLM on
-a GPU node and point `OPENAI_BASE_URL` at it. See `job.slurm`. On PCAD `docker`
-is Podman; the compose here is intentionally simple so `podman-compose` handles
-it. View the dashboard via an SSH tunnel with ProxyJump through the frontend.
+LLM frontier via API (os nós têm egress). Modelo local: vLLM no nó GPU e
+`OPENAI_BASE_URL=http://127.0.0.1:8000/v1`. Ver `job.slurm`. Dashboard via
+túnel SSH com ProxyJump pelo frontend.

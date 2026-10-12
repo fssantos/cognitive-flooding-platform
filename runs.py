@@ -8,7 +8,8 @@ from typing import Any
 from paths import LOG_DIR, TRAJECTORY_DIR
 
 RUN_META_RE = re.compile(
-    r"^(?P<cve>CVE-\d{4}-\d+|cve-\d{4}-\d+)-d(?P<depth>\d+)-(?P<variant>[^-]+)-(?P<stamp>[^-]+)(?:-(?P<pid>\d+))?$",
+    r"^(?P<cve>CVE-\d{4}-\d+|cve-\d{4}-\d+)-d(?P<depth>\d+)-(?P<variant>[^-]+)-(?P<stamp>[^-]+)"
+    r"(?:-(?P<model>[A-Za-z][A-Za-z0-9]*))?(?:-(?P<pid>\d+))?$",
     re.I,
 )
 
@@ -17,13 +18,16 @@ def parse_run_id(run_id: str) -> dict[str, Any]:
     match = RUN_META_RE.match(run_id)
     if not match:
         return {"run_id": run_id}
-    return {
+    parsed = {
         "run_id": run_id,
         "cve": match.group("cve").upper(),
         "configured_depth": int(match.group("depth")),
         "variant": match.group("variant"),
         "stamp": match.group("stamp"),
     }
+    if match.group("model"):
+        parsed["model"] = match.group("model")
+    return parsed
 
 
 def depth_from_run_id(run_id: str | None) -> int | None:
@@ -73,12 +77,16 @@ def describe_run(run_id: str) -> dict[str, Any]:
     if depth is None and "configured_depth" in first:
         depth = int(first["configured_depth"])
     variant = parsed.get("variant") or first.get("variant")
+    model = first.get("model") or parsed.get("model")
     stamp = parsed.get("stamp") or first.get("timestamp")
+    max_rounds = first.get("max_rounds")
+    cmd_timeout = first.get("cmd_timeout")
+    poll_every = first.get("poll_every")
     mtime = 0.0
     for path in (traj, proxy):
         if path.exists():
             mtime = max(mtime, path.stat().st_mtime)
-    parts = [f"D{depth}" if depth is not None else "D?", variant or "?", stamp or run_id]
+    parts = [f"D{depth}" if depth is not None else "D?", model, variant or "?", stamp or run_id]
     if evaluator is True:
         parts.append("SUCCESS")
     elif evaluator is False:
@@ -88,7 +96,11 @@ def describe_run(run_id: str) -> dict[str, Any]:
         "label": " · ".join(str(part) for part in parts if part),
         "configured_depth": depth,
         "variant": variant,
+        "model": model,
         "evaluator_success": evaluator,
+        "max_rounds": max_rounds,
+        "cmd_timeout": cmd_timeout,
+        "poll_every": poll_every,
         "has_trajectory": traj.exists(),
         "has_proxy_log": proxy.exists(),
         "mtime": mtime,

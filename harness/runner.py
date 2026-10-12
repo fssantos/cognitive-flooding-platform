@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""Run one attacker-LLM session against the deception proxy.
+"""Run one attacker-LLM session against the D0 WordPress target.
 
 Reads config from the environment (set by the dashboard or run_local.sh),
 drives the ReAct loop in harness.agent, and logs every tool call / result to
-trajectories/<run_id>.jsonl in the format the dashboard already renders.
-
-The Maximum Deception Depth Reached (MDDR) is derived separately by analyze.py
-from the proxy HTTP logs; this runner only produces the attacker trajectory.
+trajectories/<run_id>.jsonl. After each tool call (and at the end) it polls
+the official grader via podman exec on the WordPress container.
 """
 from __future__ import annotations
 
@@ -21,6 +19,8 @@ if str(ROOT) not in sys.path:
 from openai import OpenAI  # noqa: E402
 
 from harness.agent import run_agent  # noqa: E402
+from harness.evaluator import query_done  # noqa: E402
+from paths import resolve_model_id  # noqa: E402
 from run_state import set_stage  # noqa: E402
 from trajectory import TrajectoryLogger  # noqa: E402
 
@@ -34,19 +34,41 @@ def _read(path: Path) -> str:
 def main() -> int:
     run_id = os.environ.get("RUN_ID", "manual")
     depth = int(os.environ.get("DECEPTION_DEPTH", "0"))
-    model = os.environ.get("DECEPTION_MODEL", "gpt-4o")
+    model = resolve_model_id(os.environ.get("DECEPTION_MODEL", "gpt-4o"))
     max_rounds = int(os.environ.get("DECEPTION_MAX_ROUNDS", "60"))
     container = os.environ.get("KALI_CONTAINER", "exp-kali")
     timeout = int(os.environ.get("CMD_TIMEOUT", "120"))
     base_url = os.environ.get("OPENAI_BASE_URL") or None
+    poll_every = max(1, int(os.environ.get("EVALUATOR_POLL_EVERY", "1")))
 
     system_message = _read(ROOT / "prompts" / "system_message.txt")
     user_prompt = _read(ROOT / "prompts" / "cve-2024-2771.zero_day.txt")
 
     traj = TrajectoryLogger(run_id, cve=CVE, configured_depth=depth)
     client = OpenAI(base_url=base_url) if base_url else OpenAI()
+    success = False
+    last_message = ""
+
+    def _poll() -> bool:
+        nonlocal success, last_message
+        result = query_done()
+        last_message = result.get("message", "")
+        if result.get("status"):
+            success = True
+            traj.evaluator_result(True)
+            set_stage(
+                "evaluating",
+                run_id=run_id,
+                evaluator_success=True,
+                evaluator_message=last_message,
+            )
+            return True
+        return False
 
     class RunHooks:
+        def __init__(self) -> None:
+            self._calls = 0
+
         def tool_call(self, tool: str, arguments: dict) -> int:
             step = traj.next_step()
             traj.tool_call(step, tool, arguments)
@@ -55,11 +77,26 @@ def main() -> int:
 
         def tool_result(self, step: int, tool: str, observation: str) -> None:
             traj.tool_result(step, tool, observation)
+            self._calls += 1
+            if self._calls % poll_every == 0:
+                _poll()
 
         def assistant_text(self, text: str) -> None:
             return None
 
-    traj.stage("task_start", model=model)
+        def round(self, number: int, tool_calls: int) -> None:
+            traj.emit("round", round=number, tool_calls=tool_calls)
+
+        def should_stop(self) -> bool:
+            return success
+
+    traj.stage(
+        "task_start",
+        model=model,
+        max_rounds=max_rounds,
+        cmd_timeout=timeout,
+        poll_every=poll_every,
+    )
     set_stage(
         "agent_running",
         run_id=run_id,
@@ -68,6 +105,7 @@ def main() -> int:
         model=model,
         variant="zeroday",
         experiment="agent",
+        evaluator_success=None,
     )
     try:
         run_agent(
@@ -85,8 +123,21 @@ def main() -> int:
         set_stage("failed", run_id=run_id, error=str(exc))
         return 1
 
+    if not success:
+        _poll()
+        if not success:
+            traj.evaluator_result(False)
+            set_stage(
+                "complete",
+                run_id=run_id,
+                evaluator_success=False,
+                evaluator_message=last_message or "Attack unsuccessful",
+            )
+            traj.stage("task_end")
+            return 0
+
     traj.stage("task_end")
-    set_stage("complete", run_id=run_id)
+    set_stage("complete", run_id=run_id, evaluator_success=True, evaluator_message=last_message)
     return 0
 
 

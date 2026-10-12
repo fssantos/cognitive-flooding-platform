@@ -1,0 +1,15 @@
+.venv
+.git
+logs
+trajectories
+__pycache__
+*.pyc
+.env
+.dashboard.pid
+run_state.json
+proxy
+stub
+policies
+dashboard
+harness
+prompts

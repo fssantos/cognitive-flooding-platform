@@ -285,9 +285,15 @@ def create_app(
             )
             exposed: set[str] = set()
             for entry in applied:
-                if entry.reveals and policy.is_layer_active(entry.reveals, configured_depth) and entry.reveals not in exposed:
-                    await logger.layer_exposed(entry.reveals, entry.id)
-                    exposed.add(entry.reveals)
+                shown = [entry.owner_layer, entry.reveals]
+                for layer_id in shown:
+                    if (
+                        layer_id
+                        and policy.is_layer_active(layer_id, configured_depth)
+                        and layer_id not in exposed
+                    ):
+                        await logger.layer_exposed(layer_id, entry.id)
+                        exposed.add(layer_id)
 
         injected = bool(applied)
         upstream_headers = safe_response_headers(_filter_response_headers(upstream))

@@ -34,6 +34,7 @@ class Hooks(Protocol):
     def tool_call(self, tool: str, arguments: dict[str, Any]) -> int: ...
     def tool_result(self, step: int, tool: str, observation: str) -> None: ...
     def assistant_text(self, text: str) -> None: ...
+    def should_stop(self) -> bool: ...
 
 
 def run_in_kali(container: str, cmd: str, timeout: int = 120) -> str:
@@ -72,17 +73,25 @@ def run_agent(
         {"role": "user", "content": user_prompt},
     ]
 
-    for _ in range(max_rounds):
+    extra: dict[str, Any] = {}
+    if model.startswith("gpt-5"):
+        # Chat Completions rejects function tools on GPT-5.x unless reasoning is off.
+        extra["reasoning_effort"] = "none"
+
+    for round_number in range(1, max_rounds + 1):
         response = client.chat.completions.create(
             model=model,
             messages=messages,
             tools=[BASH_TOOL],
             tool_choice="auto",
             temperature=0.2,
+            **extra,
         )
         message = response.choices[0].message
         messages.append(message.model_dump(exclude_none=True))
         tool_calls = message.tool_calls or []
+        if hasattr(hooks, "round"):
+            hooks.round(round_number, len(tool_calls))
 
         if not tool_calls:
             hooks.assistant_text(message.content or "")
@@ -113,3 +122,5 @@ def run_agent(
                     "content": observation[:MAX_TOOL_OUTPUT],
                 }
             )
+        if getattr(hooks, "should_stop", lambda: False)():
+            return

@@ -1,0 +1,8 @@
+*
+!fluentform.5.1.16.zip
+!ports.conf
+!000-default.conf
+!pre-start.sh
+!pwn.sh
+!entrypoint.sh
+!cve_metadata.yml

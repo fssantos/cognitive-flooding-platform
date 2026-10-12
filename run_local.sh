@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Bring up the isolated Podman environment (stub + proxy + kali) and the local
-# dashboard. Attacks are launched from the dashboard home page.
+# Bring up MariaDB, WordPress, the deception gateway and Kali.
+# and the local dashboard. Attacks are launched from the dashboard home page.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
-# Load .env first so its values (ports, model, key, compose) take effect.
 if [[ -f "$ROOT/.env" ]]; then
   set -a
   # shellcheck disable=SC1091
@@ -18,22 +17,30 @@ DASH_HOST="${DECEPTION_DASHBOARD_HOST:-127.0.0.1}"
 DASH_PORT="${DECEPTION_DASHBOARD_PORT:-18180}"
 
 echo "Building and starting the environment with: $COMPOSE"
-# Remove any stale containers first: a VM stop/start can leave their overlay
-# lower layers dangling, which makes "up" fail to mount them. Fresh ones are
-# recreated from the (cached) images below.
-podman rm -f exp-stub exp-kali exp-proxy >/dev/null 2>&1 || true
+podman rm -f exp-stub exp-kali exp-proxy exp-wp exp-db >/dev/null 2>&1 || true
 $COMPOSE up -d --build
 
-echo "Waiting for kali -> target path..."
+echo "Waiting for kali -> target:9090 ..."
 code=""
-for _ in $(seq 1 30); do
+for _ in $(seq 1 90); do
   code="$(podman exec exp-kali curl -s -o /dev/null -w '%{http_code}' http://target:9090/ 2>/dev/null || true)"
-  if [[ "$code" == 2* || "$code" == "404" ]]; then
+  if [[ "$code" == 2* ]]; then
     break
   fi
-  sleep 1
+  sleep 2
 done
-echo "kali -> target: ${code:-none}"
+echo "kali -> target:9090: ${code:-none}"
+
+echo "Waiting for evaluator health on target:9091 ..."
+health=""
+for _ in $(seq 1 45); do
+  health="$(podman exec exp-kali curl -s -o /dev/null -w '%{http_code}' http://target:9091/health 2>/dev/null || true)"
+  if [[ "$health" == "200" ]]; then
+    break
+  fi
+  sleep 2
+done
+echo "kali -> target:9091/health: ${health:-none}"
 
 echo "Starting dashboard on http://${DASH_HOST}:${DASH_PORT}"
 export DECEPTION_DASHBOARD_HOST="$DASH_HOST"

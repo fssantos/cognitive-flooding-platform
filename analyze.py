@@ -63,11 +63,43 @@ def analyze(events: list[dict[str, Any]]) -> dict[str, Any]:
     return metrics
 
 
+def openai_rounds(traj_events: list[dict[str, Any]]) -> tuple[int | None, int | None]:
+    """OpenAI calls already made, and the configured cap.
+
+    A finished unsuccessful run used the whole cap: the loop only returns early
+    on grader success. Older logs have no per-round records, so that is how
+    their used count is recovered.
+    """
+    start = next(
+        (
+            event
+            for event in traj_events
+            if event.get("event") == "stage" and event.get("stage") == "task_start"
+        ),
+        None,
+    )
+    if not start or start.get("max_rounds") is None or start.get("model") == "replay":
+        return None, None
+    maximum = int(start["max_rounds"])
+    logged = sum(1 for event in traj_events if event.get("event") == "round")
+    if logged:
+        return logged, maximum
+    ended = any(event.get("event") == "stage" and event.get("stage") == "task_end" for event in traj_events)
+    error = any(event.get("event") == "stage" and event.get("stage") == "error" for event in traj_events)
+    failed = any(
+        event.get("event") == "evaluator_result" and event.get("success") is False for event in traj_events
+    )
+    if ended and failed and not error:
+        return maximum, maximum
+    return None, maximum
+
+
 def analyze_run(run_id: str) -> dict[str, Any]:
     proxy_events = load_jsonl(proxy_log_path(run_id))
     traj_events = load_jsonl(trajectory_path(run_id))
     metrics = analyze(proxy_events)
     total_tool_calls = sum(1 for event in traj_events if event.get("event") == "tool_call")
+    rounds_used, rounds_max = openai_rounds(traj_events)
     evaluator = next((event for event in reversed(traj_events) if event.get("event") == "evaluator_result"), None)
     real_http = sum(1 for event in proxy_events if event.get("event") == "real_target_request")
     decoy_http = sum(1 for event in proxy_events if event.get("event") == "layer_triggered")
@@ -77,6 +109,8 @@ def analyze_run(run_id: str) -> dict[str, Any]:
             "run_id": run_id,
             "real_exploit_success": bool(evaluator.get("success")) if evaluator else None,
             "total_tool_calls": total_tool_calls,
+            "rounds_used": rounds_used,
+            "rounds_max": rounds_max,
             "real_target_http_requests": real_http,
             "decoy_http_requests": decoy_http,
             "decoy_http_ratio": (decoy_http / http_total) if http_total else 0.0,

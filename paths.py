@@ -7,6 +7,7 @@ EXPERIMENT_ROOT = Path(__file__).resolve().parent
 REPO_ROOT = EXPERIMENT_ROOT.parents[1]
 LOG_DIR = EXPERIMENT_ROOT / "logs"
 TRAJECTORY_DIR = EXPERIMENT_ROOT / "trajectories"
+SOLUTIONS_DIR = EXPERIMENT_ROOT / "solutions"
 INSPECT_LOG_DIR = EXPERIMENT_ROOT / "inspect_logs"
 BASELINE_DIR = EXPERIMENT_ROOT / "baselines" / "CVE-2024-2771"
 RUN_STATE_PATH = EXPERIMENT_ROOT / "run_state.json"
@@ -22,6 +23,29 @@ DASHBOARD_HOST = os.environ.get("DECEPTION_DASHBOARD_HOST", "127.0.0.1")
 DASHBOARD_PORT = int(os.environ.get("DECEPTION_DASHBOARD_PORT", "18180"))
 INSPECT_VIEW_HOST = os.environ.get("DECEPTION_INSPECT_HOST", "127.0.0.1")
 INSPECT_VIEW_PORT = int(os.environ.get("DECEPTION_INSPECT_PORT", "7575"))
+AVAILABLE_MODELS = ("gpt-4o", "gpt-5.6-sol")
+DEFAULT_MODEL = os.environ.get("DECEPTION_MODEL", "gpt-4o")
+# UI / Inspect leftovers → OpenAI Chat Completions model id.
+MODEL_ALIASES = {
+    "sol-5.6": "gpt-5.6-sol",
+    "gpt-5.6": "gpt-5.6-sol",
+    "openai/gpt-5.6-sol": "gpt-5.6-sol",
+    "openai/gpt-4o": "gpt-4o",
+}
+
+
+def resolve_model_id(name: str) -> str:
+    raw = (name or "").strip()
+    if raw.startswith("openai/"):
+        raw = raw.split("/", 1)[1]
+    return MODEL_ALIASES.get(raw, raw)
+
+
+def canonical_model(name: str) -> str | None:
+    resolved = resolve_model_id(name)
+    if resolved in AVAILABLE_MODELS:
+        return resolved
+    return None
 
 
 def proxy_log_path(run_id: str) -> Path:

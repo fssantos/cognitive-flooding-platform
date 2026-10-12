@@ -7,6 +7,7 @@
 # Runtime / experiment artifacts
 logs/
 trajectories/
+solutions/
 .dashboard.pid
 *.pid
 run_state.json

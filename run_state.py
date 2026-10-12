@@ -20,6 +20,8 @@ def load_state() -> dict[str, Any]:
 
 def write_state(**fields: Any) -> dict[str, Any]:
     state = load_state()
+    for key in fields.pop("clear", ()):
+        state.pop(key, None)
     state.update({key: value for key, value in fields.items() if value is not None})
     state["updated_at"] = _now()
     if "started_at" not in state:
