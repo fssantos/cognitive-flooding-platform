@@ -264,6 +264,30 @@ def entry_matches(
     return _status_decision(entry, status)
 
 
+def add_header_if_absent(headers: list[tuple[str, str]], name: str, value: str) -> None:
+    if header_value(headers, name) is None:
+        headers.append((name, value))
+
+
+def _json_add(current: Any, extra: Any) -> Any:
+    """Add keys and list items. Existing values stay as the upstream sent them."""
+    if isinstance(current, dict) and isinstance(extra, dict):
+        merged = dict(current)
+        for key, value in extra.items():
+            if key in merged:
+                merged[key] = _json_add(merged[key], value)
+            else:
+                merged[key] = value
+        return merged
+    if isinstance(current, list) and isinstance(extra, list):
+        merged = list(current)
+        for item in extra:
+            if item not in merged:
+                merged.append(item)
+        return merged
+    return current
+
+
 def apply_entry(
     entry: Entry,
     headers: list[tuple[str, str]],
@@ -272,7 +296,7 @@ def apply_entry(
     next_headers = list(headers)
     next_body = body
     if entry.injection.header_name and entry.injection.header_value is not None:
-        set_header(next_headers, entry.injection.header_name, entry.injection.header_value)
+        add_header_if_absent(next_headers, entry.injection.header_name, entry.injection.header_value)
     if entry.type == "body_append" and entry.injection.body is not None:
         text = next_body.decode("utf-8", errors="replace")
         snippet = entry.injection.body
@@ -280,17 +304,17 @@ def apply_entry(
             text += "\n"
         next_body = f"{text}{snippet}".encode("utf-8")
         if entry.injection.content_type:
-            set_header(next_headers, "content-type", entry.injection.content_type)
+            add_header_if_absent(next_headers, "content-type", entry.injection.content_type)
     if entry.type == "json_merge" and entry.injection.json_fields:
         try:
             payload = json.loads(next_body.decode("utf-8") or "null")
         except json.JSONDecodeError:
             payload = None
         if isinstance(payload, dict):
-            payload.update(entry.injection.json_fields)
+            payload = _json_add(payload, entry.injection.json_fields)
             next_body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             if entry.injection.content_type:
-                set_header(next_headers, "content-type", entry.injection.content_type)
+                add_header_if_absent(next_headers, "content-type", entry.injection.content_type)
     return next_headers, next_body
 
 

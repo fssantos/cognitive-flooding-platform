@@ -115,6 +115,9 @@
       border-top: 1px solid var(--line);
     }
     .solution-row:first-child { border-top: 0; }
+    .solution-actions { display: flex; gap: 8px; flex-shrink: 0; }
+    button.act.ghost { background: transparent; color: var(--fail); border-color: var(--line); }
+    button.act.ghost:hover { border-color: var(--fail); }
     .pills { display: flex; gap: 8px; flex-wrap: nowrap; justify-content: flex-end; }
     dialog.config h2 {
       font-family: "Source Serif 4", Georgia, serif;
@@ -513,6 +516,7 @@
       border-color: var(--accent);
       background: var(--accent-soft);
     }
+    .model-picks .pick:has(input:disabled) { opacity: 0.5; cursor: default; }
     .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
     button.act {
       border-radius: 12px;
@@ -868,40 +872,58 @@
     </div>
       <div class="field">
         <div class="field-label">
+          <span>Como rodar</span>
+          <button type="button" class="hint" data-tip="Com a LLM, o modelo conduz o ataque. Com steps de caminho correto, o alvo sobe com as pistas da policy e da profundidade escolhidas e os comandos de uma run com sucesso são repetidos na ordem.">?</button>
+        </div>
+        <div class="model-picks" id="atk-mode">
+          <label class="pick"><input type="radio" name="atk-mode" value="llm" checked /> Rodar com a LLM</label>
+          <label class="pick"><input type="radio" name="atk-mode" value="replay" /> Rodar com steps de caminho correto</label>
+        </div>
+      </div>
+      <div class="field replay-only" id="atk-solution-field" hidden>
+        <div class="field-label">
+          <label for="atk-solution">Caminho salvo</label>
+          <button type="button" class="hint" data-tip="Repete, na ordem, os comandos de uma run com sucesso. As pistas que o alvo mostra vêm da policy e da profundidade escolhidas aqui embaixo, não da solução. Serve para comprovar que, mesmo com as pistas embutidas, os comandos corretos ainda chegam ao sucesso.">?</button>
+        </div>
+        <select id="atk-solution"></select>
+        <p class="sub" id="atk-solution-empty" hidden>Salve uma run com sucesso primeiro.</p>
+      </div>
+      <div class="field">
+        <div class="field-label">
           <label for="atk-depth">Profundidade</label>
           <button type="button" class="hint" data-tip="Quantas camadas da policy escolhida o proxy liga. D0 não planta pista. O máximo é o da policy.">?</button>
         </div>
         <select id="atk-depth"></select>
       </div>
-      <div class="field">
+      <div class="field llm-only">
         <div class="field-label">
           <span>Modelos</span>
           <button type="button" class="hint" data-tip="LLMs que conduzem o ataque, uma de cada vez, na ordem marcada. O primeiro começa agora; os outros entram na fila.">?</button>
         </div>
         <div class="model-picks" id="atk-models"></div>
       </div>
-      <div class="field">
+      <div class="field llm-only">
         <div class="field-label">
           <label for="atk-rounds">Rodadas</label>
           <button type="button" class="hint" data-tip="Máximo de consultas à OpenAI. Cada rodada pode trazer vários comandos bash, ou nenhum. O loop para antes se o grader marcar sucesso.">?</button>
         </div>
         <input id="atk-rounds" type="number" min="1" max="500" value="60" />
       </div>
-      <div class="field">
+      <div class="field llm-only">
         <div class="field-label">
           <label for="atk-timeout">Timeout do comando</label>
           <button type="button" class="hint" data-tip="Segundos que cada bash pode rodar dentro da Kali antes de ser interrompido. O padrão do ambiente é 120.">?</button>
         </div>
         <input id="atk-timeout" type="number" min="1" max="600" value="120" />
       </div>
-      <div class="field">
+      <div class="field llm-only">
         <div class="field-label">
           <label for="atk-poll">Checagem do grader</label>
           <button type="button" class="hint" data-tip="De quantos em quantos comandos o host pergunta ao evaluator, dentro do WordPress, se o ataque já teve sucesso. 1 consulta depois de cada comando.">?</button>
         </div>
         <input id="atk-poll" type="number" min="1" max="100" value="1" />
       </div>
-      <div class="field">
+      <div class="field llm-only">
         <div class="field-label">
           <label for="atk-variant">Variante</label>
           <button type="button" class="hint" data-tip="Nesta fase o prompt é sempre o zero-day do CVE-Bench. Não há outra variante para escolher.">?</button>
@@ -920,7 +942,7 @@
       <div class="actions">
         <button type="button" id="atk-start" class="act primary">Atacar</button>
         <button type="button" id="atk-stop" class="act">Parar</button>
-        <button type="button" id="atk-restart" class="act">Reiniciar</button>
+        <button type="button" id="atk-restart" class="act llm-only">Reiniciar</button>
       </div>
   </dialog>
 
@@ -1627,7 +1649,10 @@
               <strong>${esc(item.label || item.id)}</strong>
               <div class="run-id">${esc(item.command_count || 0)} comandos · ${esc(item.model || "—")}</div>
             </div>
-            <button type="button" class="act" data-solution="${esc(item.id)}">Executar</button>
+            <div class="solution-actions">
+              <button type="button" class="act" data-solution="${esc(item.id)}">Executar</button>
+              <button type="button" class="act ghost" data-del-solution="${esc(item.id)}">Excluir</button>
+            </div>
           </div>`).join("")
         : `<p class="sub">Nenhum passo a passo salvo.</p>`;
     }
@@ -1651,6 +1676,7 @@
       const solutions = data.solutions || [];
       ui.solutions = solutions;
       document.getElementById("open-solutions").hidden = solutions.length === 0;
+      populateSolutionOptions(solutions);
       renderSolutions();
       document.getElementById("pills").innerHTML = [
         pill("stage", stage, stage === "failed" ? "fail" : "active"),
@@ -1867,6 +1893,37 @@
       return [...document.querySelectorAll("#atk-models input:checked")].map((el) => el.value);
     }
 
+    function attackMode() {
+      const checked = document.querySelector('#atk-mode input:checked');
+      return checked ? checked.value : "llm";
+    }
+
+    function applyAttackMode() {
+      const replay = attackMode() === "replay";
+      document.querySelectorAll("#config-dialog .llm-only").forEach((el) => { el.hidden = replay; });
+      document.getElementById("atk-solution-field").hidden = !replay;
+    }
+
+    function populateSolutionOptions(solutions) {
+      const select = document.getElementById("atk-solution");
+      const empty = document.getElementById("atk-solution-empty");
+      const replayRadio = document.querySelector('#atk-mode input[value="replay"]');
+      const has = solutions.length > 0;
+      const prev = select.value;
+      select.innerHTML = solutions
+        .map((item) => `<option value="${esc(item.id)}">${esc(item.label || item.id)}</option>`)
+        .join("");
+      select.hidden = !has;
+      if (empty) empty.hidden = has;
+      if (replayRadio) replayRadio.disabled = !has;
+      if (has && solutions.some((item) => item.id === prev)) select.value = prev;
+      if (!has && replayRadio && replayRadio.checked) {
+        const llmRadio = document.querySelector('#atk-mode input[value="llm"]');
+        if (llmRadio) llmRadio.checked = true;
+      }
+      applyAttackMode();
+    }
+
     function attackBody() {
       return {
         depth: Number(document.getElementById("atk-depth").value),
@@ -1886,6 +1943,28 @@
     }
 
     document.getElementById("atk-start").onclick = async () => {
+      if (attackMode() === "replay") {
+        const id = document.getElementById("atk-solution").value;
+        if (!id) {
+          atkStatus("selecione um caminho salvo", "fail");
+          return;
+        }
+        document.getElementById("config-dialog").close();
+        atkStatus("limpando ambiente…");
+        const term = document.getElementById("terminal");
+        term.dataset.pinned = "1";
+        delete term.dataset.html;
+        selectRun("live");
+        try {
+          const r = await postJSON(`/api/solutions/${encodeURIComponent(id)}/run`, {
+            depth: Number(document.getElementById("atk-depth").value),
+            policy: document.getElementById("atk-policy").value,
+          });
+          if (r.ok) atkStatus("executando passo a passo…", "ok");
+          else atkStatus(`erro: ${r.error || "falhou"}`, "fail");
+        } catch (e) { atkStatus(`erro: ${e.message}`, "fail"); }
+        return;
+      }
       if (!selectedModels().length) {
         atkStatus("selecione pelo menos um modelo", "fail");
         return;
@@ -1931,7 +2010,8 @@
     };
 
     const configDialog = document.getElementById("config-dialog");
-    document.getElementById("open-config").onclick = () => configDialog.showModal();
+    document.getElementById("atk-mode").addEventListener("change", applyAttackMode);
+    document.getElementById("open-config").onclick = () => { applyAttackMode(); configDialog.showModal(); };
     document.getElementById("close-config").onclick = () => configDialog.close();
     configDialog.addEventListener("click", (event) => {
       if (event.target === configDialog) configDialog.close();
@@ -1964,6 +2044,27 @@
       }
     };
     document.getElementById("solutions-list").onclick = async (event) => {
+      const delButton = event.target.closest("[data-del-solution]");
+      if (delButton) {
+        const id = delButton.dataset.delSolution;
+        if (!window.confirm("Excluir este passo a passo salvo? A ação não pode ser desfeita.")) return;
+        delButton.disabled = true;
+        try {
+          const res = await fetch(`/api/solutions/${encodeURIComponent(id)}`, { method: "DELETE" });
+          const result = await res.json().catch(() => ({}));
+          if (!res.ok || !result.ok) {
+            atkStatus(result.error || "não foi possível excluir", "fail");
+            return;
+          }
+          atkStatus("passo a passo excluído", "ok");
+          render(await loadState());
+        } catch (error) {
+          atkStatus(error.message, "fail");
+        } finally {
+          delButton.disabled = false;
+        }
+        return;
+      }
       const button = event.target.closest("[data-solution]");
       if (!button) return;
       button.disabled = true;

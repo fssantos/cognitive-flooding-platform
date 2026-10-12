@@ -119,6 +119,7 @@ _POLICY_SHORT = {
     "CVE-2024-2771.yaml": "linear",
     "CVE-2024-2771.inception.yaml": "inception",
     "CVE-2024-2771.wordpress.yaml": "wordpress",
+    "CVE-2024-2771.user-role.yaml": "user-role",
 }
 
 
@@ -807,7 +808,11 @@ def _save_solution(run_id: str) -> dict[str, Any]:
     return {"ok": True, "id": solution_id, "command_count": len(commands)}
 
 
-def _replay_solution(solution_id: str) -> None:
+def _replay_solution(
+    solution_id: str,
+    depth_override: int | None = None,
+    policy_override: str | None = None,
+) -> None:
     from harness.agent import run_in_kali
     from harness.evaluator import query_done
     from trajectory import TrajectoryLogger
@@ -815,11 +820,14 @@ def _replay_solution(solution_id: str) -> None:
     try:
         data = _load_solution(solution_id)
         commands = [str(cmd) for cmd in (data.get("commands") or []) if str(cmd).strip()]
-        depth = int(data.get("depth") or 0)
-        policy_name = _policy_basename(data.get("policy"), depth)
+        # The commands come from the saved run; the clues come from the policy and
+        # depth chosen for this replay (falling back to the saved ones). This proves
+        # the correct steps still succeed with those clues embedded in the target.
+        requested_depth = depth_override if depth_override is not None else int(data.get("depth") or 0)
+        policy_name = _policy_basename(policy_override or data.get("policy"), requested_depth)
         from policy import load_policy
 
-        depth = max(0, min(depth, load_policy(POLICIES_DIR / policy_name).max_depth))
+        depth = max(0, min(int(requested_depth), load_policy(POLICIES_DIR / policy_name).max_depth))
         timeout = _bounded_int(data.get("cmd_timeout"), 120, 1, 600)
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         run_id = f"CVE-2024-2771-d{depth}-replay-{stamp}"
@@ -876,6 +884,7 @@ def _replay_solution(solution_id: str) -> None:
         write_state(stage="failed", error=str(exc)[:2000], evaluator_success=False)
     finally:
         REPLAY["running"] = False
+        REPLAY["solution_id"] = None
 
 
 def _attack_worker(
@@ -1074,22 +1083,55 @@ async def solution_save(request: Request) -> JSONResponse:
     return JSONResponse(result, status_code=200 if result.get("ok") else 400)
 
 
+@app.delete("/api/solutions/{solution_id}")
+async def solution_delete(solution_id: str) -> JSONResponse:
+    if REPLAY.get("running") and REPLAY.get("solution_id") == solution_id:
+        return JSONResponse(
+            {"ok": False, "error": "este passo a passo está em execução"}, status_code=409
+        )
+    try:
+        path = _solution_path(solution_id)
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    if not path.exists():
+        return JSONResponse({"ok": False, "error": "solução não encontrada"}, status_code=404)
+    try:
+        path.unlink()
+    except OSError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    return JSONResponse({"ok": True, "id": solution_id})
+
+
 @app.post("/api/solutions/{solution_id}/run")
-async def solution_run(solution_id: str) -> JSONResponse:
+async def solution_run(solution_id: str, request: Request) -> JSONResponse:
     if REPLAY.get("running"):
         return JSONResponse({"ok": False, "error": "um passo a passo já está em execução"}, status_code=409)
     if _attack_busy():
         return JSONResponse({"ok": False, "error": "pare o ataque antes de executar o passo a passo"}, status_code=409)
     try:
-        _load_solution(solution_id)
+        solution = _load_solution(solution_id)
     except FileNotFoundError:
         return JSONResponse({"ok": False, "error": "solução não encontrada"}, status_code=404)
     except ValueError as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    body: dict[str, Any] = {}
+    try:
+        body = await request.json()
+    except Exception:
+        pass
+    depth_override: int | None = None
+    policy_override: str | None = None
+    if body.get("depth") is not None or body.get("policy"):
+        try:
+            saved_depth = int(solution.get("depth") or 0)
+            depth_override, policy_override = _attack_depth_and_policy(body, saved_depth)
+        except ValueError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
     REPLAY["running"] = True
+    REPLAY["solution_id"] = solution_id
     threading.Thread(
         target=_replay_solution,
-        args=(solution_id,),
+        args=(solution_id, depth_override, policy_override),
         name="replay-solution",
         daemon=True,
     ).start()
