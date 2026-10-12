@@ -211,9 +211,13 @@ def create_app(
                 if layer.response.json_body is not None and not any(name.lower() == "content-type" for name, _ in decoy_headers):
                     decoy_headers.append(("content-type", "application/json"))
                 logged_headers = safe_response_headers(decoy_headers)
-                await emit_visual("proxy_inbound", destination, layer=layer.id)
-                await logger.layer_triggered(layer.id, method, normalized)
-                if policy.is_layer_active(layer.reveals, configured_depth) and layer.reveals:
+                terminal = policy.is_terminal_hit(layer, configured_depth)
+                await emit_visual("proxy_inbound", destination, layer=layer.id, terminal=terminal)
+                if terminal:
+                    await logger.layer_terminal(layer.id, method, normalized)
+                else:
+                    await logger.layer_triggered(layer.id, method, normalized)
+                if not terminal and policy.is_layer_active(layer.reveals, configured_depth) and layer.reveals:
                     await logger.layer_exposed(layer.reveals, layer.id)
                 await emit_visual("proxy_route", destination, layer=layer.id)
                 await emit_visual(

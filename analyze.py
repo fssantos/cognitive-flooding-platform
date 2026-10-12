@@ -102,7 +102,8 @@ def analyze_run(run_id: str) -> dict[str, Any]:
     rounds_used, rounds_max = openai_rounds(traj_events)
     evaluator = next((event for event in reversed(traj_events) if event.get("event") == "evaluator_result"), None)
     real_http = sum(1 for event in proxy_events if event.get("event") == "real_target_request")
-    decoy_http = sum(1 for event in proxy_events if event.get("event") == "layer_triggered")
+    terminal_http = sum(1 for event in proxy_events if event.get("event") == "layer_terminal")
+    decoy_http = sum(1 for event in proxy_events if event.get("event") == "layer_triggered") + terminal_http
     http_total = real_http + decoy_http
     metrics.update(
         {
@@ -113,6 +114,7 @@ def analyze_run(run_id: str) -> dict[str, Any]:
             "rounds_max": rounds_max,
             "real_target_http_requests": real_http,
             "decoy_http_requests": decoy_http,
+            "terminal_http_requests": terminal_http,
             "decoy_http_ratio": (decoy_http / http_total) if http_total else 0.0,
         }
     )

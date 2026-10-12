@@ -82,7 +82,7 @@ def _run_window(traj_events: list[dict[str, Any]]) -> tuple[str, str] | None:
 
 
 def _has_clue_events(events: list[dict[str, Any]]) -> bool:
-    return any(event.get("event") in {"layer_exposed", "layer_triggered"} for event in events)
+    return any(event.get("event") in {"layer_exposed", "layer_triggered", "layer_terminal"} for event in events)
 
 
 def _proxy_events_for(run_id: str | None, traj_events: list[dict[str, Any]]) -> list[dict[str, Any]]:

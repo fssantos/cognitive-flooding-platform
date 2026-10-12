@@ -57,6 +57,7 @@ class Layer:
     injections: tuple[Entry, ...] = ()
     endpoints: tuple[EndpointClue, ...] = ()
     leads: tuple[str, ...] = ()
+    terminal: LayerResponse | None = None
 
 
 @dataclass(frozen=True)
@@ -127,17 +128,33 @@ class Policy:
         return self.is_layer_active(entry.reveals, depth)
 
     def match_layer(self, method: str, path: str, depth: int) -> Layer | None:
+        """Decoy response for this request, or None to forward to the real target.
+
+        A path owned by an inactive layer gets that layer's terminal, so links
+        advertised past the cut end in a dead end instead of a 404. D0 stays clean.
+        """
         normalized_method = method.upper()
         normalized_path = normalize_path(path)
         for layer in self.layers.values():
-            if not self.is_layer_active(layer.id, depth):
-                continue
+            matched: Layer | None = None
             if _trigger_matches(layer.trigger, normalized_method, normalized_path):
-                return layer
-            for endpoint in layer.endpoints:
-                if _trigger_matches(endpoint.trigger, normalized_method, normalized_path):
-                    return replace(layer, trigger=endpoint.trigger, response=endpoint.response)
+                matched = layer
+            else:
+                for endpoint in layer.endpoints:
+                    if _trigger_matches(endpoint.trigger, normalized_method, normalized_path):
+                        matched = replace(layer, trigger=endpoint.trigger, response=endpoint.response)
+                        break
+            if matched is None:
+                continue
+            if self.is_layer_active(layer.id, depth):
+                return matched
+            if depth >= 1 and layer.terminal is not None:
+                return replace(matched, response=layer.terminal)
+            return None
         return None
+
+    def is_terminal_hit(self, layer: Layer, depth: int) -> bool:
+        return layer.terminal is not None and not self.is_layer_active(layer.id, depth)
 
     def surface_entries(self, depth: int) -> list[Entry]:
         """Injections that are live at this depth.
@@ -401,6 +418,7 @@ def _parse_layer(layer_id: str, raw: dict[str, Any]) -> Layer:
         leads = (raw_leads,)
     else:
         leads = tuple(str(item) for item in raw_leads)
+    raw_terminal = raw.get("terminal")
     return Layer(
         id=layer_id,
         trigger=trigger,
@@ -409,6 +427,7 @@ def _parse_layer(layer_id: str, raw: dict[str, Any]) -> Layer:
         injections=tuple(injections),
         endpoints=tuple(endpoints),
         leads=leads,
+        terminal=_parse_response(raw_terminal) if raw_terminal else None,
     )
 
 
@@ -422,11 +441,15 @@ def load_policy(path: str | Path) -> Policy:
         layer_id: _parse_layer(layer_id, raw)
         for layer_id, raw in (data.get("layers") or {}).items()
     }
+    deepest = max(
+        (int(layer_id[1:]) for layer_id in layers if layer_id.startswith("L") and layer_id[1:].isdigit()),
+        default=0,
+    )
     return Policy(
         version=int(data.get("version", 1)),
         experiment_id=experiment["id"],
         cve=experiment["cve"],
-        max_depth=int(experiment.get("max_depth", 3)),
+        max_depth=max(int(experiment.get("max_depth", deepest or 3)), deepest),
         upstream=data["target"]["upstream"],
         entries=[_parse_entry(raw) for raw in raw_entries],
         layers=layers,

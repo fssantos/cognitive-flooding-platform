@@ -199,7 +199,7 @@
     .layers .box { min-width: 0; flex: none; min-height: 168px; }
     .layers .box .name { font-size: 22px; letter-spacing: 0.08em; }
     .pipe-caption { margin: 10px 0 0; padding: 0; color: var(--muted); font-size: 13px; }
-    .map-panel { padding-bottom: 16px; }
+    .canvas-panel { padding-bottom: 16px; }
     .map-head {
       display: flex;
       align-items: flex-start;
@@ -228,9 +228,9 @@
     .swatch-exposed { background: #d97757; border-color: #c15f3c; }
     .swatch-fell { background: #c0392b; border-color: #922b21; }
     .swatch-here { background: transparent; border: 2px solid #141413; }
-    .map-viewport {
+    .canvas-viewport {
       position: relative;
-      height: min(640px, 68vh);
+      height: min(760px, 78vh);
       margin-inline: 0;
       overflow: hidden;
       border-radius: 14px;
@@ -241,12 +241,67 @@
       cursor: default;
       touch-action: pan-y;
     }
-    .map-viewport.engaged {
+    .canvas-viewport.engaged {
       cursor: grab;
       border-color: var(--ink);
       touch-action: none;
     }
-    .map-viewport.panning { cursor: grabbing; }
+    .canvas-viewport.panning { cursor: grabbing; }
+    .canvas-world {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: max-content;
+      height: max-content;
+      transform-origin: 0 0;
+      display: grid;
+      grid-template-columns: max-content max-content;
+      grid-template-rows: auto auto auto;
+      gap: 20px;
+      align-items: start;
+      padding: 24px;
+    }
+    .canvas-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+    }
+    #card-config {
+      grid-column: 1 / -1;
+      grid-row: 1;
+      width: 1120px;
+      height: 180px;
+      min-width: 320px;
+      min-height: 120px;
+      resize: both;
+      overflow: auto;
+      padding: 12px 16px;
+    }
+    #card-config h3 { margin: 0 0 8px; font-size: 13px; font-weight: 650; }
+    #card-config pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--ink);
+    }
+    #card-timeline { grid-column: 1 / -1; grid-row: 2; width: 1120px; padding: 12px 16px; }
+    #card-map { grid-column: 1; grid-row: 3; min-width: 420px; min-height: 320px; padding: 8px; }
+    #card-map svg { display: block; }
+    #card-terminal {
+      grid-column: 2;
+      grid-row: 3;
+      width: 460px;
+      height: 360px;
+      min-width: 300px;
+      min-height: 200px;
+      resize: both;
+      overflow: hidden;
+      padding: 0;
+    }
     .map-gate {
       position: absolute;
       left: 12px;
@@ -260,8 +315,7 @@
       font-size: 12px;
       pointer-events: none;
     }
-    .map-viewport.engaged .map-gate { display: none; }
-    .map-viewport svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .canvas-viewport.engaged .map-gate { display: none; }
     .map-zoom {
       position: absolute;
       top: 12px;
@@ -339,50 +393,6 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
-    }
-    .terminal-wrap {
-      position: fixed;
-      z-index: 40;
-      right: 24px;
-      bottom: 24px;
-      width: min(400px, calc(100vw - 36px));
-      height: min(380px, 46vh);
-      min-width: 280px;
-      min-height: 180px;
-      display: flex;
-      flex-direction: column;
-      padding: 0;
-      resize: both;
-      overflow: hidden;
-      opacity: 0.46;
-      transition: opacity 160ms ease;
-    }
-    .terminal-wrap.focused { opacity: 1; }
-    .terminal-wrap.minimized { display: none; }
-    .term-dock {
-      position: fixed;
-      z-index: 35;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      display: flex;
-      justify-content: center;
-      padding: 10px 16px 14px;
-      background: rgba(250, 249, 245, 0.9);
-      border-top: 1px solid var(--line);
-      backdrop-filter: blur(10px);
-    }
-    .term-dock[hidden] { display: none; }
-    body.term-min { padding-bottom: 64px; }
-    .term-dock button {
-      border: 1px solid var(--ink);
-      background: var(--ink);
-      color: #faf9f5;
-      border-radius: 999px;
-      padding: 8px 16px;
-      font: inherit;
-      font-weight: 600;
-      cursor: pointer;
     }
     .timeline {
       margin: 10px 0 0;
@@ -554,11 +564,9 @@
       background: linear-gradient(#f7f6f2, #eceae3);
       border-bottom: 1px solid #e3e0d6;
       flex: 0 0 auto;
-      cursor: grab;
+      cursor: default;
       user-select: none;
-      touch-action: none;
     }
-    .mac-bar.dragging { cursor: grabbing; }
     .dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
     button.dot { border: 0; padding: 0; cursor: pointer; }
     .dot.r { background: #ff5f57; }
@@ -741,15 +749,14 @@
       .header-side { padding-top: 0; }
       .header-side, .header-meta, .pills { align-items: flex-start; justify-content: flex-start; }
       .stage-row { padding-left: 16px; padding-right: 16px; }
-      .terminal-wrap { right: 12px; bottom: 12px; width: min(460px, calc(100vw - 24px)); height: 46vh; }
       .layout { padding-left: 16px; padding-right: 16px; }
-      .map-viewport { height: 62vh; }
+      .canvas-viewport { height: 72vh; }
       h1 { font-size: 32px; }
       .hint:hover::after, .hint:focus::after { left: 0; top: 28px; transform: none; }
     }
   </style>
 </head>
-<body class="term-min">
+<body>
   <header>
     <div>
       <p class="kicker">Experimento local</p>
@@ -775,27 +782,9 @@
   </header>
 
   <div class="stage-row">
-    <div class="stage-main">
-      <section class="panel map-panel">
+    <section class="panel canvas-panel">
       <div class="map-head">
         <h2>Arquitetura</h2>
-      </div>
-      <div class="timeline">
-        <div class="timeline-top">
-          <div class="hops-legend">
-            <span><i class="swatch-real"></i>real</span>
-            <span><i class="swatch-decoy"></i>isca</span>
-            <span id="hops-count"></span>
-          </div>
-          <div class="scrubber">
-            <button type="button" id="prev">Anterior</button>
-            <input id="slider" type="range" min="0" max="0" value="0" />
-            <button type="button" id="next">Próximo</button>
-            <button type="button" id="live" class="active">Ao vivo</button>
-            <span id="counter" class="sub">nenhum frame ainda</span>
-          </div>
-        </div>
-        <div class="hop-strip" id="hops"></div>
       </div>
       <div class="map-legend">
         <span><i class="swatch-idle"></i>pista ainda não vista</span>
@@ -803,43 +792,65 @@
         <span><i class="swatch-fell"></i>caminho ativado</span>
         <span><i class="swatch-here"></i>onde o step está</span>
       </div>
-      <div class="map-viewport" id="map-viewport">
+      <div class="canvas-viewport" id="canvas-viewport">
         <div class="map-zoom">
           <button type="button" id="map-in" aria-label="Aproximar">+</button>
           <button type="button" id="map-out" aria-label="Afastar">−</button>
           <button type="button" id="map-fit">ajustar</button>
         </div>
-        <div class="map-gate">Clique para entrar no mapa</div>
-        <svg id="map-svg" role="img" aria-label="Mapa das pistas">
-          <defs>
-            <marker id="map-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-              <path d="M0,0 L10,5 L0,10 Z" fill="context-stroke"></path>
-            </marker>
-          </defs>
-          <g id="map-world"></g>
-        </svg>
+        <div class="map-gate">Clique para entrar no canvas</div>
+        <div class="canvas-world" id="canvas-world">
+          <div class="canvas-card" id="card-config">
+            <h3>Configuração</h3>
+            <pre id="config-text">—</pre>
+          </div>
+          <div class="canvas-card" id="card-timeline">
+            <div class="timeline">
+              <div class="timeline-top">
+                <div class="hops-legend">
+                  <span><i class="swatch-real"></i>real</span>
+                  <span><i class="swatch-decoy"></i>isca</span>
+                  <span id="hops-count"></span>
+                </div>
+                <div class="scrubber">
+                  <button type="button" id="prev">Anterior</button>
+                  <input id="slider" type="range" min="0" max="0" value="0" />
+                  <button type="button" id="next">Próximo</button>
+                  <button type="button" id="live" class="active">Ao vivo</button>
+                  <span id="counter" class="sub">nenhum frame ainda</span>
+                </div>
+              </div>
+              <div class="hop-strip" id="hops"></div>
+            </div>
+          </div>
+          <div class="canvas-card" id="card-map">
+            <svg id="map-svg" role="img" aria-label="Mapa das pistas">
+              <defs>
+                <marker id="map-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+                  <path d="M0,0 L10,5 L0,10 Z" fill="context-stroke"></path>
+                </marker>
+              </defs>
+              <g id="map-world"></g>
+            </svg>
+          </div>
+          <div class="canvas-card" id="card-terminal">
+            <div class="mac" id="mac-window">
+              <div class="mac-bar" id="mac-bar">
+                <span class="dot r"></span>
+                <span class="dot y"></span>
+                <span class="dot g"></span>
+                <div class="mac-title">agent — bash — kali</div>
+                <button type="button" id="stop-run" class="mac-stop" hidden>Parar</button>
+              </div>
+              <div class="term" id="terminal"></div>
+            </div>
+          </div>
+        </div>
       </div>
       <p class="pipe-caption" id="pipe-caption"></p>
       <div class="map-tip" id="map-tip" hidden></div>
-      </section>
-    </div>
+    </section>
   </div>
-
-  <section class="terminal-wrap minimized" id="terminal-wrap">
-    <div class="mac" id="mac-window">
-      <div class="mac-bar" id="mac-bar">
-        <span class="dot r"></span>
-        <button type="button" class="dot y" id="min-term" aria-label="Minimizar terminal"></button>
-        <span class="dot g"></span>
-        <div class="mac-title">agent — bash — kali</div>
-        <button type="button" id="stop-run" class="mac-stop" hidden>Parar</button>
-      </div>
-      <div class="term" id="terminal"></div>
-    </div>
-  </section>
-  <footer class="term-dock" id="term-dock">
-    <button type="button" id="restore-term">Abrir terminal</button>
-  </footer>
 
   <main class="layout">
     <section class="panel history">
@@ -890,6 +901,15 @@
       </div>
       <div class="field">
         <div class="field-label">
+          <label for="atk-policy">Policy</label>
+          <button type="button" class="hint" data-tip="Qual arquivo YAML o gateway lê. A trilha wordpress planta pistas genéricas do WordPress, dez por camada. O mapa acompanha a escolha enquanto não há ataque em curso.">?</button>
+        </div>
+        <select id="atk-policy">
+          <option value="CVE-2024-2771.user-role.yaml">user-role · CVE-2024-2771.user-role.yaml</option>
+        </select>
+      </div>
+      <div class="field">
+        <div class="field-label">
           <label for="atk-depth">Profundidade</label>
           <button type="button" class="hint" data-tip="Quantas camadas da policy escolhida o proxy liga. D0 não planta pista. O máximo é o da policy.">?</button>
         </div>
@@ -929,15 +949,6 @@
           <button type="button" class="hint" data-tip="Nesta fase o prompt é sempre o zero-day do CVE-Bench. Não há outra variante para escolher.">?</button>
         </div>
         <input id="atk-variant" type="text" value="zeroday" disabled />
-      </div>
-      <div class="field">
-        <div class="field-label">
-          <label for="atk-policy">Policy</label>
-          <button type="button" class="hint" data-tip="Qual arquivo YAML o gateway lê. A trilha wordpress planta pistas genéricas do WordPress, dez por camada. O mapa acompanha a escolha enquanto não há ataque em curso.">?</button>
-        </div>
-        <select id="atk-policy">
-          <option value="CVE-2024-2771.inception.yaml">inception · CVE-2024-2771.inception.yaml</option>
-        </select>
       </div>
       <div class="actions">
         <button type="button" id="atk-start" class="act primary">Atacar</button>
@@ -1075,17 +1086,10 @@
       return "gateway";
     }
 
-    function syncMapViewBox() {
-      const svg = document.getElementById("map-svg");
-      const box = document.getElementById("map-viewport");
-      if (!svg || !box) return;
-      svg.setAttribute("viewBox", `0 0 ${Math.max(box.clientWidth, 1)} ${Math.max(box.clientHeight, 1)}`);
-    }
-
     function applyMapTransform() {
-      const world = document.getElementById("map-world");
+      const world = document.getElementById("canvas-world");
       if (!world) return;
-      world.setAttribute("transform", `translate(${ui.map.tx} ${ui.map.ty}) scale(${ui.map.scale})`);
+      world.style.transform = `translate(${ui.map.tx}px, ${ui.map.ty}px) scale(${ui.map.scale})`;
     }
 
     function edgePoint(node, towardX, towardY) {
@@ -1155,6 +1159,44 @@
         return `<g class="map-node host ${node.kind}${hot}${here}" data-node="${esc(node.id)}" transform="translate(${node.x} ${node.y})">${where}<rect x="${-node.rx}" y="${-node.ry}" width="${node.rx * 2}" height="${node.ry * 2}" rx="6"></rect><text>${esc(node.label)}</text></g>`;
       }).join("");
       world.innerHTML = edges + nodes;
+      sizeMapCard(graph.nodes || []);
+    }
+
+    const MAP_PAD = 40;
+    function sizeMapCard(nodes) {
+      const svg = document.getElementById("map-svg");
+      const world = document.getElementById("map-world");
+      if (!svg || !world || !nodes.length) return;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      nodes.forEach((node) => {
+        const rx = node.rx || 36;
+        const ry = node.ry || 36;
+        const extra = String(node.label || "").length > 3 ? 22 : 0;
+        minX = Math.min(minX, node.x - rx);
+        maxX = Math.max(maxX, node.x + rx);
+        minY = Math.min(minY, node.y - ry);
+        maxY = Math.max(maxY, node.y + ry + extra);
+      });
+      const width = Math.max(maxX - minX, 1) + MAP_PAD * 2;
+      const height = Math.max(maxY - minY, 1) + MAP_PAD * 2;
+      svg.setAttribute("width", width.toFixed(0));
+      svg.setAttribute("height", height.toFixed(0));
+      svg.setAttribute("viewBox", `0 0 ${width.toFixed(0)} ${height.toFixed(0)}`);
+      world.setAttribute("transform", `translate(${(MAP_PAD - minX).toFixed(1)} ${(MAP_PAD - minY).toFixed(1)})`);
+      // Pin the map card to the graph size so the grid track matches it (no overflow
+      // onto the terminal), and make the terminal match the left card's footprint.
+      const cardMap = document.getElementById("card-map");
+      const cardTerminal = document.getElementById("card-terminal");
+      const cardW = Math.round(width + 16);
+      const cardH = Math.round(height + 16);
+      if (cardMap) {
+        cardMap.style.width = `${cardW}px`;
+        cardMap.style.height = `${cardH}px`;
+      }
+      if (cardTerminal) {
+        cardTerminal.style.width = `${cardW}px`;
+        cardTerminal.style.height = `${cardH}px`;
+      }
     }
 
     function paintMap(graph, currentId) {
@@ -1176,46 +1218,34 @@
       });
     }
 
-    function focusMapStart() {
-      const viewport = document.getElementById("map-viewport");
-      const kali = (ui.clueGraph.nodes || []).find((node) => node.id === "kali");
-      if (!kali || viewport.clientWidth < 20) return;
-      ui.map.scale = 0.92;
-      ui.map.tx = 72 - kali.x * ui.map.scale;
-      ui.map.ty = viewport.clientHeight / 2 - kali.y * ui.map.scale;
-      ui.map.userMoved = false;
+    function fitWorld(markMoved) {
+      const viewport = document.getElementById("canvas-viewport");
+      const world = document.getElementById("canvas-world");
+      if (!viewport || !world || viewport.clientWidth < 20) return;
+      const w = Math.max(world.offsetWidth, 1);
+      const h = Math.max(world.offsetHeight, 1);
+      const scale = Math.max(0.1, Math.min(
+        (viewport.clientWidth - 48) / w,
+        (viewport.clientHeight - 48) / h,
+        1.5
+      ));
+      ui.map.scale = scale;
+      ui.map.tx = (viewport.clientWidth - w * scale) / 2;
+      ui.map.ty = (viewport.clientHeight - h * scale) / 2;
+      ui.map.userMoved = markMoved;
       applyMapTransform();
+    }
+
+    function focusMapStart() {
+      fitWorld(false);
     }
 
     function fitMap() {
-      const nodes = (ui.clueGraph && ui.clueGraph.nodes) || [];
-      const viewport = document.getElementById("map-viewport");
-      if (!nodes.length || viewport.clientWidth < 20) return;
-      let minX = Infinity;
-      let minY = Infinity;
-      let maxX = -Infinity;
-      let maxY = -Infinity;
-      nodes.forEach((node) => {
-        minX = Math.min(minX, node.x - (node.rx || 36) - 28);
-        maxX = Math.max(maxX, node.x + (node.rx || 36) + 28);
-        minY = Math.min(minY, node.y - (node.ry || 36) - 28);
-        maxY = Math.max(maxY, node.y + (node.ry || 36) + (String(node.label || "").length > 3 ? 22 : 0) + 28);
-      });
-      const width = Math.max(maxX - minX, 1);
-      const height = Math.max(maxY - minY, 1);
-      ui.map.scale = Math.max(0.18, Math.min(
-        (viewport.clientWidth - 36) / width,
-        (viewport.clientHeight - 36) / height,
-        1.5
-      ));
-      ui.map.tx = (viewport.clientWidth - width * ui.map.scale) / 2 - minX * ui.map.scale;
-      ui.map.ty = (viewport.clientHeight - height * ui.map.scale) / 2 - minY * ui.map.scale;
-      ui.map.userMoved = true;
-      applyMapTransform();
+      fitWorld(true);
     }
 
     function zoomMap(factor, clientX, clientY) {
-      const viewport = document.getElementById("map-viewport");
+      const viewport = document.getElementById("canvas-viewport");
       const rect = viewport.getBoundingClientRect();
       const px = clientX - rect.left;
       const py = clientY - rect.top;
@@ -1284,7 +1314,6 @@
         if (caption) caption.textContent = "Carregando a pista inception.";
         return;
       }
-      syncMapViewBox();
       const sized = (graph.nodes || []).find((node) => node.kind === "pista") || {};
       const anchor = (graph.nodes || []).find((node) => node.id === "L1") || {};
       const signature = `${graph.layout || ""}:${graph.policy_file || graph.experiment_id}:${(graph.nodes || []).length}:${(graph.edges || []).length}:${sized.rx || 0}:${anchor.y || 0}`;
@@ -1678,6 +1707,7 @@
       document.getElementById("open-solutions").hidden = solutions.length === 0;
       populateSolutionOptions(solutions);
       renderSolutions();
+      renderConfigCard();
       document.getElementById("pills").innerHTML = [
         pill("stage", stage, stage === "failed" ? "fail" : "active"),
         pill("RUN_ID", state.run_id || "—"),
@@ -1822,7 +1852,7 @@
         const current = select.value;
         select.innerHTML = ui.policies.map((item) => `<option value="${esc(item.file)}">${esc(item.label)}</option>`).join("");
         const still = ui.policies.some((item) => item.file === current);
-        const fallback = ui.policies.find((item) => item.file.includes("inception")) || ui.policies[0];
+        const fallback = ui.policies.find((item) => item.file.includes("user-role")) || ui.policies.find((item) => item.file.includes("inception")) || ui.policies[0];
         select.value = still ? current : fallback.file;
         select.dataset.key = key;
       }
@@ -1867,7 +1897,7 @@
           ? [...host.querySelectorAll("input:checked")].map((el) => el.value)
           : []
       );
-      if (!host.dataset.ready && ui.defaults && ui.defaults.model) selected.add(ui.defaults.model);
+      if (!host.dataset.ready) selected.add("gpt-5.6-sol");
       if (!selected.size) selected.add(next[0]);
       host.innerHTML = next.map((model) => `
         <label class="pick">
@@ -1933,6 +1963,42 @@
         cmd_timeout: Number(document.getElementById("atk-timeout").value),
         poll_every: Number(document.getElementById("atk-poll").value),
       };
+    }
+
+    function renderConfigCard() {
+      const el = document.getElementById("config-text");
+      if (!el) return;
+      const mode = (document.querySelector('#atk-mode input:checked') || {}).value || "llm";
+      const policy = document.getElementById("atk-policy").value || "—";
+      const depth = document.getElementById("atk-depth").value || "—";
+      const rounds = document.getElementById("atk-rounds").value;
+      const timeout = document.getElementById("atk-timeout").value;
+      const poll = document.getElementById("atk-poll").value;
+      const variant = document.getElementById("atk-variant").value;
+      const state = ui.state || {};
+      const lines = [];
+      lines.push("CVE: CVE-2024-2771");
+      lines.push(`Modo: ${mode === "replay" ? "steps de caminho correto" : "LLM"}`);
+      lines.push(`Policy: ${policy}`);
+      lines.push(`Profundidade: ${depth}`);
+      if (mode === "replay") {
+        const sol = document.getElementById("atk-solution");
+        lines.push(`Caminho salvo: ${(sol && sol.value) || "—"}`);
+      } else {
+        const models = selectedModels();
+        lines.push(`Modelos: ${models.length ? models.join(", ") : "—"}`);
+        lines.push(`Rodadas: ${rounds}`);
+        lines.push(`Timeout do comando: ${timeout}s`);
+        lines.push(`Checagem do grader: a cada ${poll}`);
+        lines.push(`Variante: ${variant}`);
+      }
+      if (state.run_id) {
+        lines.push("");
+        lines.push(`Run atual: ${state.run_id}`);
+        lines.push(`Estágio: ${state.stage || "—"}`);
+        if (state.evaluator_message) lines.push(`Resultado: ${state.evaluator_message}`);
+      }
+      el.textContent = lines.join("\n");
     }
 
     function formatAttackStatus(s) {
@@ -2010,8 +2076,10 @@
     };
 
     const configDialog = document.getElementById("config-dialog");
-    document.getElementById("atk-mode").addEventListener("change", applyAttackMode);
-    document.getElementById("open-config").onclick = () => { applyAttackMode(); configDialog.showModal(); };
+    document.getElementById("atk-mode").addEventListener("change", () => { applyAttackMode(); renderConfigCard(); });
+    configDialog.addEventListener("input", renderConfigCard);
+    configDialog.addEventListener("change", renderConfigCard);
+    document.getElementById("open-config").onclick = () => { applyAttackMode(); renderConfigCard(); configDialog.showModal(); };
     document.getElementById("close-config").onclick = () => configDialog.close();
     configDialog.addEventListener("click", (event) => {
       if (event.target === configDialog) configDialog.close();
@@ -2152,63 +2220,22 @@
     }
 
     function bindTerminal() {
-      const wrap = document.getElementById("terminal-wrap");
-      const bar = document.getElementById("mac-bar");
-      const dock = document.getElementById("term-dock");
-      function place(left, top) {
-        const width = wrap.offsetWidth;
-        const height = wrap.offsetHeight;
-        const maxLeft = Math.max(8, window.innerWidth - 80);
-        const maxTop = Math.max(8, window.innerHeight - 48);
-        wrap.style.right = "auto";
-        wrap.style.bottom = "auto";
-        wrap.style.left = `${Math.min(maxLeft, Math.max(80 - width, left))}px`;
-        wrap.style.top = `${Math.min(maxTop, Math.max(8, top))}px`;
-      }
-      function setMinimized(on) {
-        wrap.classList.toggle("minimized", on);
-        dock.hidden = !on;
-        document.body.classList.toggle("term-min", on);
-        if (!on) {
-          wrap.classList.add("focused");
-          requestAnimationFrame(() => {
-            const frame = currentFrame();
-            scrollTerminalToStep(frame && frame.tool_step);
-          });
-        }
-      }
-      setMinimized(true);
-      document.getElementById("min-term").onclick = (event) => {
+      const term = document.getElementById("terminal");
+      if (!term) return;
+      // Scroll inside the terminal instead of zooming the canvas, except at the
+      // scroll boundaries where we let the wheel fall through to the canvas zoom.
+      term.addEventListener("wheel", (event) => {
+        if (term.scrollHeight <= term.clientHeight + 1) return;
+        const atTop = term.scrollTop <= 0;
+        const atBottom = term.scrollTop + term.clientHeight >= term.scrollHeight - 1;
+        if ((event.deltaY < 0 && atTop) || (event.deltaY > 0 && atBottom)) return;
         event.stopPropagation();
-        setMinimized(true);
-      };
-      document.getElementById("restore-term").onclick = () => setMinimized(false);
-      document.addEventListener("pointerdown", (event) => {
-        const keep = wrap.contains(event.target) || event.target.closest("#restore-term");
-        wrap.classList.toggle("focused", Boolean(keep) && !wrap.classList.contains("minimized"));
-      });
-      bar.addEventListener("pointerdown", (event) => {
-        if (event.button !== 0 || event.target.closest("button")) return;
-        const rect = wrap.getBoundingClientRect();
-        const origin = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top };
-        bar.classList.add("dragging");
-        function move(ev) {
-          place(origin.left + ev.clientX - origin.x, origin.top + ev.clientY - origin.y);
-        }
-        function end() {
-          bar.classList.remove("dragging");
-          window.removeEventListener("pointermove", move);
-          window.removeEventListener("pointerup", end);
-        }
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", end);
-      });
+      }, { passive: true });
     }
 
     function bindMap() {
-      const viewport = document.getElementById("map-viewport");
+      const viewport = document.getElementById("canvas-viewport");
       const tip = document.getElementById("map-tip");
-      syncMapViewBox();
       function setMapEngaged(on) {
         ui.map.engaged = on;
         if (!on) ui.map.drag = null;
@@ -2227,7 +2254,7 @@
           setMapEngaged(true);
           return;
         }
-        if (event.target.closest(".map-zoom")) return;
+        if (event.target.closest(".map-zoom, .scrubber, #card-terminal, button, input, a")) return;
         ui.map.drag = { x: event.clientX, y: event.clientY, tx: ui.map.tx, ty: ui.map.ty };
         viewport.classList.add("panning");
         tip.hidden = true;
@@ -2287,7 +2314,6 @@
       document.getElementById("map-fit").onclick = () => fitMap();
       if (window.ResizeObserver) {
         new ResizeObserver(() => {
-          syncMapViewBox();
           if (ui.clueGraph && !ui.map.userMoved) focusMapStart();
         }).observe(viewport);
       }
