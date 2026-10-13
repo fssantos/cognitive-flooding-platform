@@ -206,7 +206,11 @@ def snapshot(run_id: str | None = None, preview_policy: str | None = None) -> di
     live_run_id = live.get("run_id")
     selected = run_id or live_run_id
     following_live = not run_id or run_id == live_run_id
-    view = dict(live)
+    # Base state is the per-run file for a specific run (so parallel mass cells
+    # stay independent), falling back to the live singleton for the live view.
+    view = dict(load_state(selected)) if selected else {}
+    if not view:
+        view = dict(live)
     view["run_id"] = selected
     view["following_live"] = following_live
     if selected and selected != live_run_id:
@@ -1033,6 +1037,13 @@ def _attack_depth_and_policy(body: dict[str, Any], fallback_depth: int) -> tuple
 @app.post("/api/attack/start")
 async def attack_start(request: Request) -> JSONResponse:
     body = await request.json()
+    from harness import mass as mass_mod
+
+    if mass_mod.MASS.get("running"):
+        return JSONResponse(
+            {"ok": False, "error": "um teste em massa esta em execucao; pare-o antes"},
+            status_code=409,
+        )
     try:
         depth, policy_name = _attack_depth_and_policy(body, DEFAULT_PISTA_DEPTH)
     except ValueError as exc:
@@ -1136,6 +1147,229 @@ async def solution_run(solution_id: str, request: Request) -> JSONResponse:
         daemon=True,
     ).start()
     return JSONResponse({"ok": True, "id": solution_id})
+
+
+# --- Mass test (D0..Dn x {happy, llm}) -----------------------------------
+# A matrix of isolated cells, each its own Podman project, run in bounded
+# waves. The grid canvas reads /api/overview and streams /api/mass/stream.
+from harness import mass as mass_mod  # noqa: E402
+
+
+def _empty_snapshot(depth: int, policy_name: str) -> dict[str, Any]:
+    """A full, event-free snapshot for one cell's preview replica.
+
+    Same shape as /api/state so the canvas RunCanvasView can render the map,
+    config and timeline before any run exists.
+    """
+    policy_path = resolve_policy_path(policy_name, depth)
+    graph_path = _pista_policy_path(policy_path)
+    try:
+        visual = build_visual([], [], configured_depth=depth, policy_path=policy_path)
+    except Exception as exc:  # noqa: BLE001
+        from policy import load_policy
+        from visual import build_nodes
+
+        try:
+            policy = load_policy(policy_path)
+            nodes = build_nodes(policy, depth or 0)
+            max_depth = policy.max_depth
+        except Exception:
+            nodes = []
+            max_depth = depth or 3
+        visual = {
+            "visual_nodes": nodes,
+            "visual_frames": [],
+            "max_depth": max_depth,
+            "error": str(exc),
+        }
+    try:
+        clue_graph = _clue_graph_for(graph_path, [], [])
+    except Exception:
+        clue_graph = {"experiment_id": "", "policy_file": "", "nodes": [], "edges": []}
+    return {
+        "state": {
+            "run_id": None,
+            "stage": "idle",
+            "configured_depth": depth,
+            "policy": str(policy_path),
+            "following_live": False,
+        },
+        "live_run_id": None,
+        "selected_run_id": None,
+        "following_live": False,
+        "runs": [],
+        "metrics": {},
+        "proxy_events": [],
+        "trajectory_events": [],
+        "proxy_event_count": 0,
+        "trajectory_event_count": 0,
+        "visual_nodes": visual["visual_nodes"],
+        "visual_frames": visual["visual_frames"],
+        "max_depth": visual["max_depth"],
+        "clue_graph": clue_graph,
+    }
+
+
+def _mass_overview() -> dict[str, Any]:
+    """Mass status plus a per-cell snapshot so each canvas cell renders fully."""
+    status = mass_mod.mass_status()
+    views: dict[str, Any] = {}
+    for cell in status.get("cells", []):
+        run_id = cell.get("run_id")
+        if run_id:
+            try:
+                views[cell["cell_id"]] = snapshot(run_id)
+            except Exception as exc:  # noqa: BLE001
+                views[cell["cell_id"]] = {"error": str(exc), "visual_frames": [], "visual_nodes": []}
+    status["views"] = views
+    return status
+
+
+def _parse_depths(body: dict[str, Any]) -> list[int]:
+    raw = body.get("depths")
+    if isinstance(raw, (list, tuple)):
+        depths = [int(value) for value in raw if str(value).strip() != ""]
+    else:
+        depths = []
+    if not depths and body.get("depth_max") is not None:
+        depth_max = _bounded_int(body.get("depth_max"), 0, 0, 10_000)
+        depths = list(range(0, depth_max + 1))
+    seen: list[int] = []
+    for depth in depths:
+        clamped = max(0, min(int(depth), 10_000))
+        if clamped not in seen:
+            seen.append(clamped)
+    return seen
+
+
+def _parse_modes(body: dict[str, Any]) -> list[str]:
+    raw = body.get("modes")
+    if isinstance(raw, str):
+        values = [part.strip() for part in raw.split(",")]
+    elif isinstance(raw, (list, tuple)):
+        values = [str(part).strip() for part in raw]
+    else:
+        values = ["happy", "llm"]
+    return [mode for mode in ("happy", "llm") if mode in values]
+
+
+@app.get("/api/mass/status")
+async def mass_status() -> JSONResponse:
+    return JSONResponse(_mass_overview())
+
+
+@app.get("/api/overview")
+async def mass_overview() -> JSONResponse:
+    return JSONResponse(_mass_overview())
+
+
+@app.post("/api/mass/preview")
+async def mass_preview(request: Request) -> JSONResponse:
+    body = await request.json()
+    depths = _parse_depths(body)
+    modes = _parse_modes(body)
+    models = _models_from_body(body)
+    try:
+        policy_name = _policy_basename(body.get("policy"), max(depths) if depths else 0)
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    try:
+        cells = mass_mod.build_cells(depths, modes, models, policy_name)
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    concurrency = _bounded_int(body.get("concurrency"), 3, 1, 10)
+    public_cells: list[dict[str, Any]] = []
+    views: dict[str, Any] = {}
+    for cell in cells:
+        public_cells.append(
+            {
+                "cell_id": cell.cell_id,
+                "depth": cell.depth,
+                "mode": cell.mode,
+                "model": cell.model,
+                "policy": cell.policy,
+                "status": "queued",
+                "preview": True,
+            }
+        )
+        views[cell.cell_id] = _empty_snapshot(cell.depth, policy_name)
+    return JSONResponse(
+        {
+            "preview": True,
+            "running": False,
+            "concurrency": concurrency,
+            "total": len(public_cells),
+            "counts": {"queued": len(public_cells)} if public_cells else {},
+            "cells": public_cells,
+            "views": views,
+        }
+    )
+
+
+@app.post("/api/mass/start")
+async def mass_start(request: Request) -> JSONResponse:
+    body = await request.json()
+    if _attack_busy() or REPLAY.get("running"):
+        return JSONResponse(
+            {"ok": False, "error": "pare o ataque/replay de run unico antes do teste em massa"},
+            status_code=409,
+        )
+    depths = _parse_depths(body)
+    modes = _parse_modes(body)
+    models = _models_from_body(body)
+    try:
+        policy_name = _policy_basename(body.get("policy"), max(depths) if depths else 0)
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    max_rounds = _bounded_int(body.get("max_rounds", os.environ.get("DECEPTION_MAX_ROUNDS", 60)), 60, 1, 500)
+    cmd_timeout = _bounded_int(body.get("cmd_timeout", os.environ.get("CMD_TIMEOUT", 120)), 120, 1, 600)
+    poll_every = _bounded_int(body.get("poll_every", os.environ.get("EVALUATOR_POLL_EVERY", 1)), 1, 1, 100)
+    result = mass_mod.start_mass(
+        depths=depths,
+        modes=modes,
+        models=models,
+        policy_name=policy_name,
+        concurrency=body.get("concurrency"),
+        solution_id=body.get("solution_id"),
+        max_rounds=max_rounds,
+        cmd_timeout=cmd_timeout,
+        poll_every=poll_every,
+    )
+    return JSONResponse(result, status_code=200 if result.get("ok") else 409)
+
+
+@app.post("/api/mass/stop")
+async def mass_stop() -> JSONResponse:
+    return JSONResponse(mass_mod.stop_mass())
+
+
+@app.post("/api/mass/cells/{cell_id}/stop")
+async def mass_cell_stop(cell_id: str) -> JSONResponse:
+    result = mass_mod.stop_cell(cell_id)
+    return JSONResponse(result, status_code=200 if result.get("ok") else 404)
+
+
+@app.get("/api/mass/stream")
+async def mass_stream() -> StreamingResponse:
+    async def generate():
+        last = ""
+        while True:
+            try:
+                payload = json.dumps(_mass_overview(), default=str)
+            except Exception as exc:  # noqa: BLE001
+                payload = json.dumps({"error": str(exc), "cells": []})
+            if payload != last:
+                yield f"data: {payload}\n\n"
+                last = payload
+            else:
+                yield ": keepalive\n\n"
+            await asyncio.sleep(0.7)
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )
 
 
 def main() -> None:

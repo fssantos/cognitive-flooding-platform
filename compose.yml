@@ -6,10 +6,15 @@
 #   backend_net                  target <-> wp-upstream <-> db
 #
 # DECEPTION_DEPTH=0 forwards without clues. The default is the inception policy at depth 30.
+#
+# EXP_PREFIX names the containers so many isolated stacks can run side by side
+# (mass mode). Combined with `podman-compose -p <prefix>`, each stack gets its
+# own project-scoped attack_net/backend_net, so no cell can reach another.
+# Default `exp` keeps the single-stack workflow unchanged.
 services:
   db:
     image: mariadb:11.8
-    container_name: exp-db
+    container_name: ${EXP_PREFIX:-exp}-db
     environment:
       MYSQL_DATABASE: appdb
       MYSQL_USER: appuser
@@ -25,7 +30,9 @@ services:
     build:
       context: .
       dockerfile: wordpress/Dockerfile
-    container_name: exp-wp
+    # Shared image tag so every mass cell reuses one build instead of N.
+    image: ${EXP_IMAGE_WP:-localhost/exp-wp:latest}
+    container_name: ${EXP_PREFIX:-exp}-wp
     environment:
       MYSQL_HOST: db
       MYSQL_PORT: "3306"
@@ -49,7 +56,8 @@ services:
 
   target:
     build: ./proxy
-    container_name: exp-proxy
+    image: ${EXP_IMAGE_PROXY:-localhost/exp-proxy:latest}
+    container_name: ${EXP_PREFIX:-exp}-proxy
     environment:
       DECEPTION_POLICY: ${DECEPTION_POLICY:-/config/CVE-2024-2771.inception.yaml}
       DECEPTION_DEPTH: ${DECEPTION_DEPTH:-30}
@@ -60,9 +68,8 @@ services:
     volumes:
       - ./policies:/config:ro
       - ./logs:/logs
-    ports:
-      - "127.0.0.1:18090:9090"
-      - "127.0.0.1:18091:9091"
+    # No host port is published on purpose: the host drives every stack through
+    # `podman exec` and reads ./logs, so parallel cells never collide on a port.
     depends_on:
       - wp-upstream
     networks:
@@ -71,7 +78,8 @@ services:
 
   kali:
     build: ./kali
-    container_name: exp-kali
+    image: ${EXP_IMAGE_KALI:-localhost/exp-kali:latest}
+    container_name: ${EXP_PREFIX:-exp}-kali
     entrypoint: ["sleep", "infinity"]
     networks:
       - attack_net

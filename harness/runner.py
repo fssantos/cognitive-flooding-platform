@@ -37,6 +37,7 @@ def main() -> int:
     model = resolve_model_id(os.environ.get("DECEPTION_MODEL", "gpt-4o"))
     max_rounds = int(os.environ.get("DECEPTION_MAX_ROUNDS", "60"))
     container = os.environ.get("KALI_CONTAINER", "exp-kali")
+    wp_container = os.environ.get("WP_CONTAINER", "exp-wp")
     timeout = int(os.environ.get("CMD_TIMEOUT", "120"))
     base_url = os.environ.get("OPENAI_BASE_URL") or None
     poll_every = max(1, int(os.environ.get("EVALUATOR_POLL_EVERY", "1")))
@@ -51,7 +52,7 @@ def main() -> int:
 
     def _poll() -> bool:
         nonlocal success, last_message
-        result = query_done()
+        result = query_done(wp_container)
         last_message = result.get("message", "")
         if result.get("status"):
             success = True

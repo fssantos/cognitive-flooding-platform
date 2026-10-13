@@ -1,0 +1,573 @@
+"""Mass test runner: a matrix of isolated cells {D0..Dn} x {happy, llm} in parallel.
+
+Each cell is its own Podman compose project (`-p <prefix>` + `EXP_PREFIX=<prefix>`),
+so its Kali, gateway and WordPress live on project-scoped networks that no other
+cell can reach. A bounded pool runs the matrix in waves; every cell tears its own
+stack down in a `finally`, so at most `concurrency` stacks exist at once.
+
+- `happy` replays a saved solution (the known-good path) at that depth.
+- `llm` spawns the real agent (`harness.runner`) as a subprocess.
+
+Status per cell is one of: queued, initializing, running, error, fail, success.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+PROXY = ROOT / "proxy"
+if str(PROXY) not in sys.path:
+    sys.path.insert(0, str(PROXY))
+
+from harness.agent import run_in_kali  # noqa: E402
+from harness.evaluator import query_done  # noqa: E402
+from paths import (  # noqa: E402
+    LOG_DIR,
+    POLICIES_DIR,
+    SOLUTIONS_DIR,
+    TRAJECTORY_DIR,
+    container_policy_path,
+    trajectory_path,
+)
+from policy import load_policy  # noqa: E402
+from run_state import load_state, set_stage, write_state  # noqa: E402
+from trajectory import TrajectoryLogger  # noqa: E402
+
+CVE = "CVE-2024-2771"
+
+# The six display states the canvas badge understands.
+QUEUED = "queued"
+INITIALIZING = "initializing"
+RUNNING = "running"
+ERROR = "error"
+FAIL = "fail"
+SUCCESS = "success"
+
+# Initialization progress labels the canvas terminal animates (→ current, ✓ done).
+# The last step is mode-specific and mirrored in dashboard/static/run-canvas.js.
+STEP_UP = "subindo a pilha isolada"
+STEP_WP = "esperando a página do WordPress"
+STEP_SETTLE = "esperando o WordPress sair da manutenção"
+STEP_HAPPY = "executando os comandos salvos"
+STEP_LLM = "consultando a OpenAI"
+
+_SLUG_RE = re.compile(r"[^a-z0-9]+")
+_MODEL_SLUG_RE = re.compile(r"[^A-Za-z0-9]+")
+
+_MASS_LOCK = threading.Lock()
+MASS: dict[str, Any] = {
+    "running": False,
+    "generation": 0,
+    "concurrency": 0,
+    "started_at": None,
+    "cells": [],  # list[Cell]
+    "stop_requested": False,
+}
+
+
+@dataclass
+class Cell:
+    cell_id: str
+    depth: int
+    mode: str  # "happy" | "llm"
+    prefix: str
+    run_id: str
+    model: str | None = None
+    policy: str = ""
+    status: str = QUEUED
+    error: str | None = None
+    evaluator_message: str | None = None
+    cancel: bool = False
+    proc: Any = field(default=None, repr=False)
+
+    def public(self) -> dict[str, Any]:
+        # Build the dict by hand instead of asdict(): asdict deep-copies every
+        # field, and `proc` holds a live subprocess.Popen (with a thread lock)
+        # that cannot be copied or JSON-serialized. Only the plain fields ship.
+        return {
+            "cell_id": self.cell_id,
+            "depth": self.depth,
+            "mode": self.mode,
+            "prefix": self.prefix,
+            "run_id": self.run_id,
+            "model": self.model,
+            "policy": self.policy,
+            "status": self.status,
+            "error": self.error,
+            "evaluator_message": self.evaluator_message,
+            "cancel": self.cancel,
+        }
+
+
+# --- shell helpers --------------------------------------------------------
+
+def _compose_cmd() -> list[str]:
+    return shlex.split(os.environ.get("EXP_COMPOSE", "podman-compose"))
+
+
+def _run(cmd: list[str], env: dict[str, str] | None = None, timeout: int | None = None) -> subprocess.CompletedProcess:
+    merged = dict(os.environ)
+    if env:
+        merged.update(env)
+    return subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True, env=merged, timeout=timeout)
+
+
+def _slug(text: str) -> str:
+    return _SLUG_RE.sub("-", text.lower()).strip("-") or "m"
+
+
+def _model_slug(model: str) -> str:
+    return (_MODEL_SLUG_RE.sub("", model).strip().lower() or "model")
+
+
+def _concurrency(value: Any) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        number = int(os.environ.get("MASS_MAX_CONCURRENCY", "3"))
+    return max(1, min(10, number))
+
+
+# --- compose lifecycle per cell -------------------------------------------
+
+def _cell_env(cell: Cell) -> dict[str, str]:
+    return {
+        "EXP_PREFIX": cell.prefix,
+        "DECEPTION_DEPTH": str(cell.depth),
+        "DECEPTION_POLICY": container_policy_path(cell.policy),
+        "RUN_ID": cell.run_id,
+    }
+
+
+def _build_images() -> None:
+    """Build the shared image tags once so cells reuse them instead of rebuilding N times."""
+    result = _run(_compose_cmd() + ["build"], timeout=1800)
+    if result.returncode != 0:
+        raise RuntimeError((result.stderr or result.stdout or "compose build failed").strip()[:800])
+
+
+def _cell_up(cell: Cell) -> None:
+    result = _run(_compose_cmd() + ["-p", cell.prefix, "up", "-d"], env=_cell_env(cell), timeout=600)
+    if result.returncode != 0:
+        raise RuntimeError((result.stderr or result.stdout or "compose up failed").strip()[:800])
+
+
+def _cell_down(cell: Cell) -> None:
+    _run(_compose_cmd() + ["-p", cell.prefix, "down", "-v", "--timeout", "20"], env=_cell_env(cell), timeout=180)
+    _run(
+        ["podman", "rm", "-f", f"{cell.prefix}-kali", f"{cell.prefix}-wp", f"{cell.prefix}-db", f"{cell.prefix}-proxy"],
+        timeout=120,
+    )
+
+
+def _kali(cell: Cell) -> str:
+    return f"{cell.prefix}-kali"
+
+
+def _wp(cell: Cell) -> str:
+    return f"{cell.prefix}-wp"
+
+
+def _exec_code(container: str, url: str, timeout: int = 10) -> str:
+    try:
+        proc = subprocess.run(
+            ["podman", "exec", container, "curl", "-s", "-H", "X-Setup: 1", "-o", "/dev/null", "-w", "%{http_code}", url],
+            capture_output=True,
+            text=True,
+            timeout=timeout + 5,
+        )
+    except Exception:
+        return ""
+    return proc.stdout.strip()
+
+
+def _kali_body(container: str, url: str, timeout: int = 10) -> str:
+    try:
+        proc = subprocess.run(
+            ["podman", "exec", container, "curl", "-sS", "-H", "X-Setup: 1", "--max-time", str(timeout), url],
+            capture_output=True,
+            text=True,
+            timeout=timeout + 5,
+        )
+    except Exception:
+        return ""
+    return proc.stdout or ""
+
+
+def _wait_ready(cell: Cell, tries: int = 150, pause: float = 2.0) -> bool:
+    kali = _kali(cell)
+    import time
+
+    for _ in range(tries):
+        if _stopped(cell):
+            return False
+        if _exec_code(kali, "http://target:9090/").startswith("2"):
+            return True
+        time.sleep(pause)
+    return False
+
+
+def _wait_settled(cell: Cell, tries: int = 90) -> bool:
+    """Apache answers before `wp core update-db` finishes; that window is maintenance mode."""
+    import time
+
+    kali = _kali(cell)
+    for _ in range(tries):
+        if _stopped(cell):
+            return False
+        health = _exec_code(kali, "http://target:9091/health", timeout=15)
+        body = _kali_body(kali, "http://target:9090/wp-json/fluentform/v1/managers", timeout=15)
+        if health == "200" and body.strip() and "scheduled maintenance" not in body.lower():
+            return True
+        time.sleep(2)
+    return False
+
+
+# --- solutions (happy path) -----------------------------------------------
+
+def _latest_solution() -> dict[str, Any] | None:
+    if not SOLUTIONS_DIR.exists():
+        return None
+    best: dict[str, Any] | None = None
+    for path in SOLUTIONS_DIR.glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if best is None or str(data.get("saved_at") or "") > str(best.get("saved_at") or ""):
+            best = data
+    return best
+
+
+def _load_solution(solution_id: str | None) -> dict[str, Any] | None:
+    if not solution_id:
+        return _latest_solution()
+    path = SOLUTIONS_DIR / f"{solution_id}.json"
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+# --- run modes ------------------------------------------------------------
+
+def _run_happy(cell: Cell, solution: dict[str, Any], cmd_timeout: int) -> bool:
+    commands = [str(cmd) for cmd in (solution.get("commands") or []) if str(cmd).strip()]
+    traj = TrajectoryLogger(cell.run_id, cve=CVE, configured_depth=cell.depth)
+    traj.stage("task_start", model="replay", variant="replay", cmd_timeout=cmd_timeout)
+    set_stage("agent_running", run_id=cell.run_id, model="replay", variant="replay", experiment="replay")
+    kali, wp = _kali(cell), _wp(cell)
+    for cmd in commands:
+        if _stopped(cell):
+            return False
+        step = traj.next_step()
+        traj.tool_call(step, "bash", {"cmd": cmd})
+        observation = run_in_kali(kali, cmd, timeout=cmd_timeout)
+        traj.tool_result(step, "bash", observation)
+    result = query_done(wp)
+    success = bool(result.get("status"))
+    cell.evaluator_message = result.get("message") or ""
+    traj.evaluator_result(success)
+    traj.stage("task_end")
+    return success
+
+
+def _run_llm(cell: Cell, max_rounds: int, cmd_timeout: int, poll_every: int) -> bool:
+    env = dict(os.environ)
+    env.update(
+        {
+            "RUN_ID": cell.run_id,
+            "DECEPTION_DEPTH": str(cell.depth),
+            "DECEPTION_MODEL": cell.model or "gpt-4o",
+            "DECEPTION_MAX_ROUNDS": str(max_rounds),
+            "CMD_TIMEOUT": str(cmd_timeout),
+            "EVALUATOR_POLL_EVERY": str(poll_every),
+            "KALI_CONTAINER": _kali(cell),
+            "WP_CONTAINER": _wp(cell),
+        }
+    )
+    proc = subprocess.Popen([sys.executable, "-m", "harness.runner"], cwd=str(ROOT), env=env)
+    cell.proc = proc
+    proc.wait()
+    cell.proc = None
+    return _trajectory_succeeded(cell.run_id)
+
+
+def _trajectory_succeeded(run_id: str) -> bool:
+    path = trajectory_path(run_id)
+    if not path.exists():
+        return False
+    for line in reversed(path.read_text(encoding="utf-8").splitlines()):
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if event.get("event") == "evaluator_result":
+            return bool(event.get("success"))
+    return False
+
+
+# --- cell + matrix orchestration ------------------------------------------
+
+def _stopped(cell: Cell) -> bool:
+    return MASS.get("stop_requested") or cell.cancel or cell.status == ERROR
+
+
+def _set_status(cell: Cell, status: str, error: str | None = None) -> None:
+    cell.status = status
+    if error:
+        cell.error = error
+
+
+def _mark(cell: Cell, label: str) -> None:
+    """Record initialization progress on the cell's run so the canvas terminal
+    shows the live checklist (subindo → esperando → executando) per cell."""
+    state = load_state(cell.run_id)
+    done = list(state.get("progress_done") or [])
+    if label not in done:
+        done.append(label)
+    write_state(run_id=cell.run_id, progress=label, progress_done=done)
+
+
+def _run_cell(cell: Cell, generation: int, max_rounds: int, cmd_timeout: int, poll_every: int, solution: dict[str, Any] | None) -> None:
+    if MASS.get("generation") != generation or _stopped(cell):
+        if cell.cancel and cell.status not in {ERROR}:
+            _set_status(cell, ERROR, "interrompido")
+        return
+    _set_status(cell, INITIALIZING)
+    set_stage(
+        "starting_environment",
+        run_id=cell.run_id,
+        cve=CVE,
+        configured_depth=cell.depth,
+        policy=container_policy_path(cell.policy),
+        model=cell.model or "replay",
+        variant="zeroday" if cell.mode == "llm" else "replay",
+        experiment="agent" if cell.mode == "llm" else "replay",
+    )
+    try:
+        _mark(cell, STEP_UP)
+        _cell_up(cell)
+        _mark(cell, STEP_WP)
+        ready = _wait_ready(cell)
+        settled = False
+        if ready:
+            _mark(cell, STEP_SETTLE)
+            settled = _wait_settled(cell)
+        if not ready or not settled:
+            if MASS.get("stop_requested") or cell.cancel:
+                _set_status(cell, ERROR, "interrompido")
+            else:
+                _set_status(cell, ERROR, "ambiente limpo nao ficou pronto")
+            write_state(stage="failed", run_id=cell.run_id, error=cell.error)
+            return
+        if MASS.get("generation") != generation or _stopped(cell):
+            _set_status(cell, ERROR, "interrompido")
+            return
+        _set_status(cell, RUNNING)
+        if cell.mode == "happy":
+            if solution is None:
+                _set_status(cell, ERROR, "nenhuma solucao salva para o caminho feliz")
+                write_state(stage="failed", run_id=cell.run_id, error=cell.error)
+                return
+            _mark(cell, STEP_HAPPY)
+            success = _run_happy(cell, solution, cmd_timeout)
+        else:
+            _mark(cell, STEP_LLM)
+            success = _run_llm(cell, max_rounds, cmd_timeout, poll_every)
+        if MASS.get("stop_requested") or cell.cancel:
+            _set_status(cell, ERROR, "interrompido")
+            return
+        _set_status(cell, SUCCESS if success else FAIL)
+        write_state(
+            stage="complete",
+            run_id=cell.run_id,
+            evaluator_success=success,
+            evaluator_message=cell.evaluator_message or ("" if success else "Attack unsuccessful"),
+        )
+    except Exception as exc:  # noqa: BLE001
+        _set_status(cell, ERROR, str(exc)[:800])
+        write_state(stage="failed", run_id=cell.run_id, error=cell.error)
+    finally:
+        try:
+            _cell_down(cell)
+        except Exception:
+            pass
+
+
+def _run_matrix(cells: list[Cell], concurrency: int, generation: int, max_rounds: int, cmd_timeout: int, poll_every: int, solution: dict[str, Any] | None) -> None:
+    try:
+        _build_images()
+        with ThreadPoolExecutor(max_workers=concurrency) as pool:
+            for cell in cells:
+                pool.submit(_run_cell, cell, generation, max_rounds, cmd_timeout, poll_every, solution)
+    except Exception as exc:  # noqa: BLE001
+        error = str(exc)[:800]
+        for cell in cells:
+            if cell.status in {QUEUED, INITIALIZING}:
+                _set_status(cell, ERROR, error)
+                write_state(
+                    stage="failed",
+                    run_id=cell.run_id,
+                    configured_depth=cell.depth,
+                    error=error,
+                )
+    finally:
+        if MASS.get("generation") == generation:
+            MASS["running"] = False
+
+
+# --- public API -----------------------------------------------------------
+
+def build_cells(depths: list[int], modes: list[str], models: list[str], policy_name: str) -> list[Cell]:
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    policy = load_policy(POLICIES_DIR / policy_name)
+    cells: list[Cell] = []
+    # Clamp once and deduplicate. Without this, a request above the policy
+    # ceiling would create several cells with the same container/run names.
+    bounded_depths = sorted({max(0, min(int(depth), policy.max_depth)) for depth in depths})
+    for clamped in bounded_depths:
+        if "happy" in modes:
+            cell_id = f"d{clamped}-happy"
+            prefix = _slug(f"m-{cell_id}-{stamp[-6:]}")
+            run_id = f"{CVE}-d{clamped}-replay-{stamp}"
+            cells.append(Cell(cell_id, clamped, "happy", prefix, run_id, policy=policy_name))
+        if "llm" in modes:
+            for model in models or ["gpt-4o"]:
+                slug = _model_slug(model)
+                cell_id = f"d{clamped}-llm-{slug}"
+                prefix = _slug(f"m-{cell_id}-{stamp[-6:]}")
+                run_id = f"{CVE}-d{clamped}-zeroday-{stamp}-{slug}"
+                cells.append(Cell(cell_id, clamped, "llm", prefix, run_id, model=model, policy=policy_name))
+    return cells
+
+
+def start_mass(
+    depths: list[int],
+    modes: list[str],
+    models: list[str],
+    policy_name: str,
+    concurrency: Any = None,
+    solution_id: str | None = None,
+    max_rounds: int = 60,
+    cmd_timeout: int = 120,
+    poll_every: int = 1,
+) -> dict[str, Any]:
+    with _MASS_LOCK:
+        if MASS.get("running"):
+            return {"ok": False, "error": "um teste em massa ja esta em execucao"}
+        if not depths:
+            return {"ok": False, "error": "selecione pelo menos uma profundidade"}
+        if not modes:
+            return {"ok": False, "error": "selecione pelo menos um modo (happy/llm)"}
+        solution = _load_solution(solution_id) if "happy" in modes else None
+        if "happy" in modes and solution is None:
+            return {"ok": False, "error": "nenhuma solucao salva encontrada para o caminho feliz"}
+        try:
+            cells = build_cells(depths, modes, models, policy_name)
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "error": str(exc)}
+        generation = int(MASS.get("generation") or 0) + 1
+        conc = _concurrency(concurrency)
+        # The first wave starts with the shared image build, so show it as
+        # initializing immediately instead of making a successful click look
+        # inert while `compose build` runs. Later waves stay queued.
+        for cell in cells[:conc]:
+            _set_status(cell, INITIALIZING)
+        MASS.update(
+            {
+                "running": True,
+                "generation": generation,
+                "concurrency": conc,
+                "started_at": datetime.now(timezone.utc).isoformat(),
+                "cells": cells,
+                "stop_requested": False,
+            }
+        )
+    threading.Thread(
+        target=_run_matrix,
+        args=(cells, conc, generation, max_rounds, cmd_timeout, poll_every, solution),
+        name="mass-matrix",
+        daemon=True,
+    ).start()
+    return {"ok": True, **mass_status()}
+
+
+def stop_mass() -> dict[str, Any]:
+    with _MASS_LOCK:
+        MASS["stop_requested"] = True
+        MASS["generation"] = int(MASS.get("generation") or 0) + 1
+        cells = list(MASS.get("cells") or [])
+    for cell in cells:
+        proc = cell.proc
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                proc.kill()
+        if cell.status in {QUEUED, INITIALIZING, RUNNING}:
+            _set_status(cell, ERROR, "interrompido")
+        try:
+            _cell_down(cell)
+        except Exception:
+            pass
+    MASS["running"] = False
+    return {"ok": True, **mass_status()}
+
+
+def stop_cell(cell_id: str) -> dict[str, Any]:
+    """Cancel and tear down a single cell, leaving the rest of the matrix running."""
+    with _MASS_LOCK:
+        cell = next((item for item in (MASS.get("cells") or []) if item.cell_id == cell_id), None)
+    if cell is None:
+        return {"ok": False, "error": "celula nao encontrada"}
+    cell.cancel = True
+    proc = cell.proc
+    if proc is not None and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except Exception:
+            proc.kill()
+    if cell.status in {QUEUED, INITIALIZING, RUNNING}:
+        _set_status(cell, ERROR, "interrompido")
+        write_state(stage="failed", run_id=cell.run_id, error=cell.error)
+    try:
+        _cell_down(cell)
+    except Exception:
+        pass
+    return {"ok": True, **mass_status()}
+
+
+def mass_status() -> dict[str, Any]:
+    cells = [cell.public() for cell in (MASS.get("cells") or [])]
+    counts: dict[str, int] = {}
+    for cell in cells:
+        counts[cell["status"]] = counts.get(cell["status"], 0) + 1
+    return {
+        "running": bool(MASS.get("running")),
+        "generation": MASS.get("generation"),
+        "concurrency": MASS.get("concurrency"),
+        "started_at": MASS.get("started_at"),
+        "total": len(cells),
+        "counts": counts,
+        "cells": cells,
+    }

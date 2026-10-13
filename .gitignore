@@ -8,6 +8,7 @@
 logs/
 trajectories/
 solutions/
+state/
 .dashboard.pid
 *.pid
 run_state.json

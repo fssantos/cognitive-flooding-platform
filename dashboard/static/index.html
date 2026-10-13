@@ -484,7 +484,7 @@
       cursor: help;
       padding: 0;
     }
-    .hint:hover::after, .hint:focus::after {
+    .hint:hover::after {
       content: attr(data-tip);
       position: absolute;
       left: 28px;
@@ -752,7 +752,221 @@
       .layout { padding-left: 16px; padding-right: 16px; }
       .canvas-viewport { height: 72vh; }
       h1 { font-size: 32px; }
-      .hint:hover::after, .hint:focus::after { left: 0; top: 28px; transform: none; }
+      .hint:hover::after { left: 0; top: 28px; transform: none; }
+    }
+    /* --- Mass test grid --------------------------------------------- */
+    .stage-row > .panel + .panel { margin-top: 16px; }
+    .experiment-mode {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+    .mode-toggle { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface-2); }
+    .mode-toggle button {
+      border: 0;
+      border-radius: 9px;
+      padding: 8px 14px;
+      background: transparent;
+      color: var(--muted);
+      font: 600 13px/1 Inter, ui-sans-serif, system-ui, sans-serif;
+      cursor: pointer;
+    }
+    .mode-toggle button.active { color: var(--accent-deep); background: var(--surface); box-shadow: 0 2px 8px rgba(20, 20, 19, 0.08); }
+    .mode-description { margin: 0; color: var(--muted); font-size: 13px; text-align: right; }
+    .mass-panel { padding: 18px; }
+    .mass-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .mass-head h2 { margin: 0; }
+    .mass-controls { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+    .mass-field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+    .mass-field-label { display: flex; align-items: center; gap: 6px; min-height: 24px; }
+    .mass-field-label .hint { width: 20px; height: 20px; font-size: 11px; }
+    .mass-field input, .mass-field select {
+      min-width: 110px;
+      background: var(--bg);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    .mass-field select { max-width: 270px; }
+    .mass-depths { display: flex; flex-wrap: wrap; gap: 6px; }
+    .mass-depth-chip {
+      min-width: 42px; padding: 5px 10px; border-radius: 999px;
+      border: 1px solid var(--accent); background: var(--accent-soft);
+      color: var(--accent-deep); font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .mass-depth-chip.ignored {
+      color: var(--muted); background: var(--surface-2);
+      border-color: var(--line); border-style: dashed;
+      text-decoration: line-through; opacity: 0.7;
+    }
+    .mass-modes { display: flex; gap: 8px; align-items: stretch; }
+    .mass-modes label {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+      min-height: 39px;
+      padding: 8px 10px;
+      color: var(--muted);
+      font-size: 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--bg);
+      cursor: pointer;
+    }
+    .mass-modes label:has(input:checked) { color: var(--accent-deep); border-color: var(--accent); background: var(--accent-soft); }
+    .mass-modes input { margin: 0; accent-color: var(--accent); }
+    .mass-actions { display: flex; gap: 8px; align-items: center; }
+    .mass-summary { font-size: 12px; color: var(--muted); margin-top: 8px; min-height: 16px; }
+    .mass-canvas-viewport {
+      position: relative;
+      height: min(680px, 70vh);
+      min-height: 440px;
+      margin-top: 12px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background-color: var(--bg);
+      background-image: radial-gradient(#e3e0d6 1px, transparent 1px);
+      background-size: 22px 22px;
+      cursor: grab;
+      touch-action: none;
+    }
+    .mass-canvas-viewport.panning { cursor: grabbing; }
+    .mass-canvas-world {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: max-content;
+      height: max-content;
+      min-width: 100%;
+      transform-origin: 0 0;
+      padding: 64px 36px 36px;
+    }
+    .mass-canvas-help {
+      position: absolute;
+      top: 16px;
+      left: 18px;
+      z-index: 2;
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+      pointer-events: none;
+    }
+    .mass-grid { display: grid; gap: 16px; width: max-content; min-width: 100%; }
+    .mass-row { display: grid; grid-template-columns: 72px 1fr; gap: 12px; align-items: stretch; }
+    .mass-row-label {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 18px;
+      color: var(--accent-deep);
+      background: var(--accent-soft);
+      border: 1px solid #efd2c6;
+      border-radius: 12px;
+    }
+    .mass-tiles { display: flex; gap: 12px; align-items: stretch; }
+    .mass-badge {
+      align-self: flex-start;
+      max-width: 100%;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      padding: 5px 9px;
+      border-radius: 999px;
+      text-align: left;
+      line-height: 1.1;
+    }
+    /* Statuses use the dashboard's light palette. */
+    .badge-queued { background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
+    .badge-initializing { background: #edf3fb; color: #41658a; border: 1px solid #cfdeed; }
+    .badge-running { background: #fbf1df; color: var(--warn); border: 1px solid #ead2ad; animation: massPulse 1.1s ease-in-out infinite; }
+    .badge-error { background: #fbe9e7; color: var(--fail); border: 1px solid #edc4bf; }
+    .badge-fail { background: #fdf1e8; color: #a7532f; border: 1px solid #efd0bc; }
+    .badge-success { background: var(--olive-soft); color: var(--ok); border: 1px solid #cfe0d2; }
+    @keyframes massPulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
+    .mass-empty { color: var(--muted); font-size: 13px; padding: 10px 2px; }
+    /* --- Full per-cell replica (RunCanvasView) ---------------------- */
+    .run-canvas {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--surface);
+      box-shadow: 0 5px 16px rgba(20, 20, 19, 0.04);
+    }
+    .run-canvas.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow); }
+    .rcv-head { display: flex; align-items: center; gap: 10px; }
+    .rcv-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+    .rcv-stop {
+      margin-left: auto;
+      border: 1px solid #e7c6c2;
+      background: #fdf4f2;
+      color: var(--fail);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font: 600 12px/1.2 Inter, ui-sans-serif, system-ui, sans-serif;
+      cursor: pointer;
+    }
+    .rcv-stop:hover { background: #f8e4e0; }
+    .rcv-cards {
+      display: grid;
+      grid-template-columns: max-content max-content;
+      grid-template-rows: auto auto auto;
+      gap: 14px;
+      align-items: start;
+    }
+    .rcv-cards .canvas-card.config {
+      grid-column: 1 / -1;
+      grid-row: 1;
+      min-height: 120px;
+      padding: 12px 16px;
+      overflow: auto;
+    }
+    .rcv-cards .canvas-card.config h3 { margin: 0 0 8px; font-size: 13px; font-weight: 650; }
+    .rcv-cards .canvas-card.config pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--ink);
+    }
+    .rcv-cards .canvas-card.timeline { grid-column: 1 / -1; grid-row: 2; padding: 12px 16px; }
+    .rcv-cards .canvas-card.map { grid-column: 1; grid-row: 3; min-width: 360px; min-height: 280px; padding: 8px; }
+    .rcv-cards .canvas-card.map svg { display: block; }
+    .rcv-cards .canvas-card.terminal {
+      grid-column: 2;
+      grid-row: 3;
+      width: 420px;
+      height: 320px;
+      min-width: 280px;
+      min-height: 200px;
+      overflow: hidden;
+      padding: 0;
+    }
+    /* A terminal focused for scrolling (click to focus, click the canvas to release). */
+    .run-canvas .term-active { box-shadow: inset 0 0 0 2px var(--accent); cursor: text; }
+    @media (max-width: 760px) {
+      .experiment-mode { align-items: stretch; flex-direction: column; }
+      .mode-toggle { display: grid; grid-template-columns: 1fr 1fr; }
+      .mode-description { text-align: left; }
+      .mass-controls { align-items: stretch; flex-direction: column; }
+      .mass-field input, .mass-field select { max-width: none; }
+      .mass-modes { display: grid; grid-template-columns: 1fr 1fr; }
+      .mass-row { grid-template-columns: 52px 1fr; }
     }
   </style>
 </head>
@@ -782,7 +996,91 @@
   </header>
 
   <div class="stage-row">
-    <section class="panel canvas-panel">
+    <div class="experiment-mode">
+      <div class="mode-toggle" role="tablist" aria-label="Modo de ataque">
+        <button type="button" id="mode-single" class="active" role="tab" aria-selected="true">Ataque único</button>
+        <button type="button" id="mode-mass" role="tab" aria-selected="false">Ataque em massa</button>
+      </div>
+      <p class="mode-description" id="mode-description">Mostrando o último ataque selecionado.</p>
+    </div>
+
+    <section class="panel mass-panel" id="mass-panel" hidden>
+      <div class="mass-head">
+        <h2>Teste em massa</h2>
+        <div class="mass-actions">
+          <button type="button" id="mass-start" class="act primary">Rodar matriz</button>
+          <button type="button" id="mass-stop" class="act" hidden>Parar</button>
+          <button type="button" id="mass-cancel" class="act ghost">Cancelar</button>
+        </div>
+      </div>
+      <div class="mass-controls">
+        <label class="mass-field">
+          <span class="mass-field-label">
+            Profundidade máxima (D0..Dn)
+            <button type="button" class="hint" data-tip="Cria uma linha para cada profundidade de D0 até Dn, inclusive. D3 significa D0, D1, D2 e D3: quatro profundidades. O limite vem da policy selecionada.">?</button>
+          </span>
+          <input type="number" id="mass-depth-max" min="0" value="3" />
+        </label>
+        <div class="mass-field">
+          <span class="mass-field-label">
+            Ignorar níveis
+            <button type="button" class="hint" data-tip="Clique num nível para tirá-lo da matriz. Níveis riscados não geram linha. Ex.: com profundidade 5, ignorar D0 e D1 roda apenas D2, D3, D4 e D5.">?</button>
+          </span>
+          <div class="mass-depths" id="mass-depth-skip"></div>
+        </div>
+        <div class="mass-field">
+          <span class="mass-field-label">
+            Modos por profundidade
+            <button type="button" class="hint" data-tip="Caminho feliz repete comandos de uma solução que já teve sucesso e comprova a integridade do alvo. LLM executa um agente novo e livre. Com ambos marcados, cada profundidade gera duas células.">?</button>
+          </span>
+          <div class="mass-modes">
+            <label><input type="checkbox" id="mass-mode-happy" checked /> caminho feliz</label>
+            <label><input type="checkbox" id="mass-mode-llm" checked /> LLM</label>
+          </div>
+        </div>
+        <label class="mass-field">
+          <span class="mass-field-label">
+            Modelo (LLM)
+            <button type="button" class="hint" data-tip="Modelo usado apenas nas células do modo LLM. As células de caminho feliz não consultam um modelo: elas reproduzem a solução escolhida.">?</button>
+          </span>
+          <select id="mass-model"></select>
+        </label>
+        <label class="mass-field">
+          <span class="mass-field-label">
+            Política
+            <button type="button" class="hint" data-tip="Arquivo YAML que define as pistas e camadas de deception do gateway. A mesma policy é usada em todas as células; cada linha ativa uma profundidade diferente.">?</button>
+          </span>
+          <select id="mass-policy"></select>
+        </label>
+        <label class="mass-field">
+          <span class="mass-field-label">
+            Solução (caminho feliz)
+            <button type="button" class="hint" data-tip="Sequência de comandos salva a partir de uma run com sucesso. Ela será repetida em cada célula de caminho feliz para verificar se o exploit real continua possível.">?</button>
+          </span>
+          <select id="mass-solution"></select>
+        </label>
+        <label class="mass-field">
+          <span class="mass-field-label">
+            Pilhas simultâneas
+            <button type="button" class="hint" data-tip="Número máximo de células independentes executadas ao mesmo tempo. Cada célula sobe quatro containers: Kali, gateway, WordPress e banco. Valor 3 significa até 12 containers simultâneos; as demais células aguardam a próxima onda.">?</button>
+          </span>
+          <input type="number" id="mass-concurrency" min="1" max="10" value="3" />
+        </label>
+      </div>
+      <div class="mass-summary" id="mass-summary"></div>
+      <div class="mass-canvas-viewport" id="mass-canvas-viewport">
+        <div class="map-zoom">
+          <button type="button" id="mass-canvas-in" aria-label="Aproximar o canvas da matriz">+</button>
+          <button type="button" id="mass-canvas-out" aria-label="Afastar o canvas da matriz">−</button>
+          <button type="button" id="mass-canvas-fit">ajustar</button>
+        </div>
+        <div class="mass-canvas-world" id="mass-canvas-world">
+          <div class="mass-grid" id="mass-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel canvas-panel" id="single-panel">
       <div class="map-head">
         <h2>Arquitetura</h2>
       </div>
@@ -957,6 +1255,7 @@
       </div>
   </dialog>
 
+  <script src="/static/run-canvas.js"></script>
   <script>
     const STAGES = [
       ["idle", "parado"],
@@ -1705,6 +2004,10 @@
       const solutions = data.solutions || [];
       ui.solutions = solutions;
       document.getElementById("open-solutions").hidden = solutions.length === 0;
+      if (massUi.dashboardMode === "mass") {
+        document.getElementById("open-config").hidden = true;
+        document.getElementById("open-solutions").hidden = true;
+      }
       populateSolutionOptions(solutions);
       renderSolutions();
       renderConfigCard();
@@ -1760,7 +2063,9 @@
       ui.stage = stage;
       ui.trajEvents = data.trajectory_events || [];
       ui.thinking = ui.followingLive && isLlmThinking(state, ui.trajEvents);
-      renderModelPicks(data.available_models || (data.attack && data.attack.available_models) || []);
+      ui.availableModels = data.available_models || (data.attack && data.attack.available_models) || [];
+      renderModelPicks(ui.availableModels);
+      if (massUi.ready) refreshMassControls();
       renderHistory();
       renderPipeline();
       renderFrame(currentFrame(), ui.frames.length);
@@ -2319,12 +2624,528 @@
       }
     }
 
+    // --- Mass test (grid canvas) -------------------------------------
+    const MASS_BADGE = {
+      queued: ["Aguardando inicialização", "badge-queued"],
+      initializing: ["Inicializando", "badge-initializing"],
+      running: ["Rodando", "badge-running"],
+      error: ["Error", "badge-error"],
+      fail: ["Fail", "badge-fail"],
+      success: ["Success", "badge-success"],
+    };
+    const massUi = {
+      stream: null,
+      server: null,
+      previewing: true,
+      ready: false,
+      dashboardMode: "single",
+      previousRunId: null,
+      canvas: { scale: 1, tx: 0, ty: 0, drag: null, userMoved: false },
+      views: new Map(), // cell_id -> RunCanvasView (full per-cell replica)
+      layoutSig: "",
+      previewReq: 0,
+      activeTerm: null, // terminal focused for scrolling (vs. canvas pan/zoom)
+      skipDepths: new Set(), // depth levels toggled off (ignored) in the matrix
+    };
+
+    function fillSelect(select, options, current) {
+      const key = options.map((o) => `${o.value}:${o.label}`).join("|");
+      if (select.dataset.key === key) return false;
+      const keep = current || select.value;
+      select.innerHTML = options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("");
+      if (options.some((o) => o.value === keep)) select.value = keep;
+      select.dataset.key = key;
+      return true;
+    }
+
+    function refreshMassControls() {
+      const models = (ui.availableModels && ui.availableModels.length ? ui.availableModels : ["gpt-4o", "gpt-5.6-sol"]);
+      let changed = fillSelect(document.getElementById("mass-model"), models.map((m) => ({ value: m, label: m })));
+      const policies = ui.policies || [];
+      if (policies.length) {
+        changed = fillSelect(
+          document.getElementById("mass-policy"),
+          policies.map((p) => ({ value: p.file, label: p.label || p.file })),
+        ) || changed;
+      }
+      const solutions = ui.solutions || [];
+      changed = fillSelect(
+        document.getElementById("mass-solution"),
+        solutions.length
+          ? solutions.map((s) => ({ value: s.id, label: s.label || s.id }))
+          : [{ value: "", label: "mais recente / nenhuma" }],
+      ) || changed;
+      syncMassDepthLimit();
+      if (changed && massUi.ready && !(massUi.server && massUi.server.running)) previewMass();
+    }
+
+    function massDepthMax() {
+      const depthInput = document.getElementById("mass-depth-max");
+      const policyFile = document.getElementById("mass-policy").value;
+      const policy = (ui.policies || []).find((item) => item.file === policyFile);
+      const policyMax = policy && Number.isFinite(Number(policy.max_depth)) ? Number(policy.max_depth) : 30;
+      return Math.max(0, Math.min(Number(depthInput.value) || 0, policyMax));
+    }
+
+    // Build D0..depthMax as explicit toggle chips, remembering which levels the
+    // user turned off (massUi.skipDepths). Clicking a chip ignores/includes it.
+    function renderDepthToggles() {
+      const container = document.getElementById("mass-depth-skip");
+      if (!container) return;
+      const depthMax = massDepthMax();
+      const chips = [];
+      for (let depth = 0; depth <= depthMax; depth += 1) {
+        const ignored = massUi.skipDepths.has(depth);
+        chips.push(
+          `<button type="button" class="mass-depth-chip${ignored ? " ignored" : ""}" ` +
+          `data-depth="${depth}" aria-pressed="${ignored ? "true" : "false"}" ` +
+          `title="${ignored ? "Ignorado" : "Incluído"}: D${depth}">D${depth}</button>`
+        );
+      }
+      container.innerHTML = chips.join("");
+    }
+
+    function massBody() {
+      const policyFile = document.getElementById("mass-policy").value;
+      const depthMax = massDepthMax();
+      const depths = [];
+      for (let depth = 0; depth <= depthMax; depth += 1) {
+        if (!massUi.skipDepths.has(depth)) depths.push(depth);
+      }
+      const modes = [];
+      if (document.getElementById("mass-mode-happy").checked) modes.push("happy");
+      if (document.getElementById("mass-mode-llm").checked) modes.push("llm");
+      const solution = document.getElementById("mass-solution").value;
+      return {
+        depth_max: depthMax,
+        depths,
+        modes,
+        models: [document.getElementById("mass-model").value],
+        policy: policyFile || undefined,
+        concurrency: Math.max(1, Number(document.getElementById("mass-concurrency").value) || 3),
+        solution_id: solution || undefined,
+        max_rounds: Number(document.getElementById("atk-rounds").value) || undefined,
+        cmd_timeout: Number(document.getElementById("atk-timeout").value) || undefined,
+        poll_every: Number(document.getElementById("atk-poll").value) || undefined,
+      };
+    }
+
+    function syncMassFromSingle() {
+      const depth = document.getElementById("atk-depth").value;
+      const policy = document.getElementById("atk-policy").value;
+      const solution = document.getElementById("atk-solution").value;
+      const model = document.querySelector("#atk-models input:checked");
+      if (depth !== "") document.getElementById("mass-depth-max").value = depth;
+      if (policy) document.getElementById("mass-policy").value = policy;
+      if (solution) document.getElementById("mass-solution").value = solution;
+      if (model) document.getElementById("mass-model").value = model.value;
+      syncMassDepthLimit();
+    }
+
+    function syncMassDepthLimit() {
+      const policyFile = document.getElementById("mass-policy").value;
+      const policy = (ui.policies || []).find((item) => item.file === policyFile);
+      const input = document.getElementById("mass-depth-max");
+      const max = policy && Number.isFinite(Number(policy.max_depth)) ? Number(policy.max_depth) : 30;
+      input.max = String(max);
+      if (Number(input.value) > max) input.value = String(max);
+      renderDepthToggles();
+    }
+
+    // Mirror harness.mass._model_slug so client-built cell_ids match the
+    // server's, letting the same RunCanvasView instances be reused when the
+    // full snapshots arrive.
+    function massModelSlug(model) {
+      return String(model || "").replace(/[^A-Za-z0-9]/g, "").toLowerCase() || "model";
+    }
+
+    // A preview built entirely on the client (no snapshots). It is shown
+    // immediately so selecting a mode always reveals the matrix, even before
+    // (or without) the server's /api/mass/preview response.
+    function massPreviewCells(body) {
+      const cells = [];
+      const model = body.models[0] || "gpt-4o";
+      const depths = Array.isArray(body.depths)
+        ? body.depths
+        : Array.from({ length: (body.depth_max || 0) + 1 }, (_, index) => index);
+      depths.forEach((depth) => {
+        if (body.modes.includes("happy")) {
+          cells.push({ cell_id: `d${depth}-happy`, depth, mode: "happy", model: null, policy: body.policy, status: "queued", preview: true });
+        }
+        if (body.modes.includes("llm")) {
+          cells.push({ cell_id: `d${depth}-llm-${massModelSlug(model)}`, depth, mode: "llm", model, policy: body.policy, status: "queued", preview: true });
+        }
+      });
+      return { preview: true, running: false, concurrency: body.concurrency, total: cells.length, counts: cells.length ? { queued: cells.length } : {}, cells, views: {} };
+    }
+
+    async function previewMass() {
+      if (massUi.server && massUi.server.running) return;
+      massUi.previewing = true;
+      massUi.canvas.userMoved = false;
+      const body = massBody();
+      // Optimistic render: the matrix appears at once, so the empty-state
+      // message only ever shows when no mode is actually selected.
+      renderMass(massPreviewCells(body));
+      // No POST when there is nothing to build: an empty depths list would make
+      // the backend fall back to the full range, contradicting the preview.
+      if (!body.modes.length || !body.depths.length) return;
+      const token = ++massUi.previewReq;
+      try {
+        const result = await postJSON("/api/mass/preview", body);
+        // Drop stale previews and never clobber a run that started meanwhile.
+        if (token !== massUi.previewReq || (massUi.server && massUi.server.running)) return;
+        massUi.server = result;
+        renderMass(result);
+      } catch (e) { /* keep the optimistic client-side preview */ }
+    }
+
+    async function stopMassCell(cellId) {
+      try {
+        const result = await postJSON(`/api/mass/cells/${encodeURIComponent(cellId)}/stop`, {});
+        if (result && result.cells) { massUi.server = result; renderMass(result); }
+      } catch (e) { /* the stream will reflect the new status */ }
+    }
+
+    // Group cells into rows by depth; within a row, happy (left) then LLM
+    // (right), models sorted so the column order stays stable across updates.
+    function massCellRows(cells) {
+      const byDepth = new Map();
+      cells.forEach((cell) => {
+        if (!byDepth.has(cell.depth)) byDepth.set(cell.depth, []);
+        byDepth.get(cell.depth).push(cell);
+      });
+      return [...byDepth.keys()].sort((a, b) => a - b).map((depth) => ({
+        depth,
+        cells: byDepth.get(depth).sort((a, b) => (
+          a.mode === b.mode
+            ? String(a.model || "").localeCompare(String(b.model || ""))
+            : a.mode === "happy" ? -1 : 1
+        )),
+      }));
+    }
+
+    function syncMassControlAvailability(running) {
+      const llm = document.getElementById("mass-mode-llm").checked;
+      const happy = document.getElementById("mass-mode-happy").checked;
+      document.querySelectorAll(".mass-controls input, .mass-controls select").forEach((control) => {
+        control.disabled = running;
+      });
+      document.getElementById("mass-model").disabled = running || !llm;
+      document.getElementById("mass-solution").disabled = running || !happy;
+    }
+
+    function renderMass(data) {
+      const grid = document.getElementById("mass-grid");
+      const summary = document.getElementById("mass-summary");
+      const cells = (data && data.cells) || [];
+      const running = Boolean(data && data.running);
+      const preview = Boolean(data && data.preview);
+      document.getElementById("mass-stop").hidden = !running;
+      document.getElementById("mass-start").disabled = running;
+      document.getElementById("mass-cancel").textContent = running ? "Parar e voltar" : "Cancelar";
+      syncMassControlAvailability(running);
+      if (data && data.counts) {
+        const counts = data.counts;
+        const order = ["queued", "initializing", "running", "success", "fail", "error"];
+        const parts = order.filter((k) => counts[k]).map((k) => `${MASS_BADGE[k][0]}: ${counts[k]}`);
+        const waves = data.total && data.concurrency ? Math.ceil(data.total / data.concurrency) : 0;
+        summary.textContent = preview
+          ? `Prévia: ${data.total || 0} células · ${waves || 0} onda${waves === 1 ? "" : "s"} de até ${data.concurrency || 0} pilha${data.concurrency === 1 ? "" : "s"} · até ${(data.concurrency || 0) * 4} containers simultâneos`
+          : `${data.total || 0} células · ${data.concurrency || "—"} pilhas simultâneas${parts.length ? " · " + parts.join(" · ") : ""}`;
+      } else {
+        summary.textContent = "";
+      }
+      if (!cells.length) {
+        if (grid.dataset.empty !== "1") {
+          massUi.views.forEach((view) => view.destroy());
+          massUi.views.clear();
+          grid.innerHTML = `<div class="mass-empty">Selecione ao menos um modo para montar a matriz.</div>`;
+          grid.dataset.empty = "1";
+          massUi.layoutSig = "";
+        }
+        return;
+      }
+      const rows = massCellRows(cells);
+      const sig = rows.map((row) => `${row.depth}:${row.cells.map((cell) => cell.cell_id).join(",")}`).join("|");
+      let rebuilt = false;
+      if (massUi.layoutSig !== sig) {
+        // The set of cells (and therefore the row/column skeleton) changed, so
+        // rebuild it once. Existing RunCanvasView instances are reused by
+        // cell_id — moving their roots into the new rows keeps each timeline,
+        // scrubber and terminal state intact across preview → run.
+        massUi.layoutSig = sig;
+        rebuilt = true;
+        const keep = new Set();
+        grid.innerHTML = "";
+        grid.dataset.empty = "0";
+        rows.forEach((row) => {
+          const rowEl = document.createElement("div");
+          rowEl.className = "mass-row";
+          const label = document.createElement("div");
+          label.className = "mass-row-label";
+          label.textContent = `D${row.depth}`;
+          const tiles = document.createElement("div");
+          tiles.className = "mass-tiles";
+          row.cells.forEach((cell) => {
+            keep.add(cell.cell_id);
+            let view = massUi.views.get(cell.cell_id);
+            if (!view) {
+              view = new RunCanvasView({ cellId: cell.cell_id, mode: cell.mode, model: cell.model, onStop: stopMassCell });
+              massUi.views.set(cell.cell_id, view);
+            }
+            tiles.appendChild(view.root);
+          });
+          rowEl.appendChild(label);
+          rowEl.appendChild(tiles);
+          grid.appendChild(rowEl);
+        });
+        massUi.views.forEach((view, id) => {
+          if (!keep.has(id)) { view.destroy(); massUi.views.delete(id); }
+        });
+      }
+      const views = (data && data.views) || {};
+      const selected = ui.selectedRunId;
+      cells.forEach((cell) => {
+        const view = massUi.views.get(cell.cell_id);
+        if (!view) return;
+        const [label, cls] = MASS_BADGE[cell.status] || MASS_BADGE.queued;
+        view.setMeta({
+          title: `D${cell.depth} · ${cell.mode === "happy" ? "caminho feliz" : "LLM"}${cell.model ? " · " + cell.model : ""}`,
+          badgeLabel: cell.error ? `${label} · ${cell.error}` : label,
+          badgeClass: cls,
+          stoppable: running && ["queued", "initializing", "running"].includes(cell.status),
+          mode: cell.mode,
+          model: cell.model,
+          selected: Boolean(selected && cell.run_id && selected === cell.run_id),
+        });
+        if (views[cell.cell_id]) view.update(views[cell.cell_id]);
+      });
+      if (rebuilt) {
+        requestAnimationFrame(() => {
+          if (!massUi.canvas.userMoved) fitMassCanvas();
+        });
+      }
+    }
+
+    function applyMassCanvasTransform() {
+      const world = document.getElementById("mass-canvas-world");
+      const { scale, tx, ty } = massUi.canvas;
+      world.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    }
+
+    function fitMassCanvas() {
+      const viewport = document.getElementById("mass-canvas-viewport");
+      const world = document.getElementById("mass-canvas-world");
+      if (!viewport || !world || viewport.hidden || !viewport.clientWidth || !world.scrollWidth) return;
+      const padding = 28;
+      const width = world.scrollWidth;
+      const height = world.scrollHeight;
+      const scale = Math.max(
+        0.28,
+        Math.min(1, (viewport.clientWidth - padding * 2) / width, (viewport.clientHeight - padding * 2) / height),
+      );
+      massUi.canvas.scale = scale;
+      massUi.canvas.tx = Math.max(padding, (viewport.clientWidth - width * scale) / 2);
+      massUi.canvas.ty = Math.max(padding, (viewport.clientHeight - height * scale) / 2);
+      massUi.canvas.userMoved = false;
+      applyMassCanvasTransform();
+    }
+
+    function zoomMassCanvas(factor, clientX, clientY) {
+      const viewport = document.getElementById("mass-canvas-viewport");
+      const rect = viewport.getBoundingClientRect();
+      const canvas = massUi.canvas;
+      const x = clientX == null ? viewport.clientWidth / 2 : clientX - rect.left;
+      const y = clientY == null ? viewport.clientHeight / 2 : clientY - rect.top;
+      const worldX = (x - canvas.tx) / canvas.scale;
+      const worldY = (y - canvas.ty) / canvas.scale;
+      const next = Math.max(0.25, Math.min(1.8, canvas.scale * factor));
+      canvas.scale = next;
+      canvas.tx = x - worldX * next;
+      canvas.ty = y - worldY * next;
+      canvas.userMoved = true;
+      applyMassCanvasTransform();
+    }
+
+    // Focus model: clicking a cell's terminal makes the wheel scroll that
+    // terminal instead of zooming the canvas; clicking the canvas again (or any
+    // other terminal) returns wheel/pan control to the canvas.
+    function setActiveTerm(term) {
+      if (massUi.activeTerm === term) return;
+      if (massUi.activeTerm) massUi.activeTerm.classList.remove("term-active");
+      massUi.activeTerm = term || null;
+      if (massUi.activeTerm) massUi.activeTerm.classList.add("term-active");
+    }
+
+    function bindMassCanvas() {
+      const viewport = document.getElementById("mass-canvas-viewport");
+      viewport.addEventListener("wheel", (event) => {
+        // A focused terminal scrolls itself; the canvas only zooms when the
+        // wheel is not over that focused terminal.
+        const term = event.target.closest(".term");
+        if (term && term === massUi.activeTerm) return;
+        event.preventDefault();
+        zoomMassCanvas(event.deltaY < 0 ? 1.09 : 1 / 1.09, event.clientX, event.clientY);
+      }, { passive: false });
+      viewport.addEventListener("pointerdown", (event) => {
+        const term = event.target.closest(".term");
+        if (term) {
+          // Focus this terminal for scrolling; do not start a canvas pan.
+          setActiveTerm(term);
+          return;
+        }
+        // Clicking anywhere else on the canvas releases the terminal focus.
+        setActiveTerm(null);
+        if (event.button !== 0 || event.target.closest(".map-zoom, button, input, select, .hint")) return;
+        massUi.canvas.drag = {
+          x: event.clientX,
+          y: event.clientY,
+          tx: massUi.canvas.tx,
+          ty: massUi.canvas.ty,
+        };
+        viewport.classList.add("panning");
+        viewport.setPointerCapture(event.pointerId);
+      });
+      viewport.addEventListener("pointermove", (event) => {
+        const drag = massUi.canvas.drag;
+        if (!drag) return;
+        massUi.canvas.tx = drag.tx + event.clientX - drag.x;
+        massUi.canvas.ty = drag.ty + event.clientY - drag.y;
+        massUi.canvas.userMoved = true;
+        applyMassCanvasTransform();
+      });
+      const endDrag = () => {
+        massUi.canvas.drag = null;
+        viewport.classList.remove("panning");
+      };
+      viewport.addEventListener("pointerup", endDrag);
+      viewport.addEventListener("pointercancel", endDrag);
+      document.getElementById("mass-canvas-in").onclick = () => zoomMassCanvas(1.15);
+      document.getElementById("mass-canvas-out").onclick = () => zoomMassCanvas(1 / 1.15);
+      document.getElementById("mass-canvas-fit").onclick = () => fitMassCanvas();
+      if (window.ResizeObserver) {
+        new ResizeObserver(() => {
+          if (massUi.dashboardMode === "mass" && !massUi.canvas.userMoved) fitMassCanvas();
+        }).observe(viewport);
+      }
+    }
+
+    function connectMassStream() {
+      if (massUi.stream) massUi.stream.close();
+      massUi.stream = new EventSource("/api/mass/stream");
+      massUi.stream.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          massUi.server = data;
+          if (data.running) {
+            massUi.previewing = false;
+            renderMass(data);
+          } else if (!massUi.previewing && (data.cells || []).length) {
+            renderMass(data);
+          } else if (!(data.cells || []).length) {
+            previewMass();
+          }
+        } catch (e) { /* ignore */ }
+      };
+      massUi.stream.onerror = () => { /* EventSource auto-reconnects */ };
+    }
+
+    function paintDashboardMode(mode) {
+      const mass = mode === "mass";
+      massUi.dashboardMode = mode;
+      document.getElementById("mass-panel").hidden = !mass;
+      document.getElementById("single-panel").hidden = mass;
+      document.getElementById("mode-single").classList.toggle("active", !mass);
+      document.getElementById("mode-mass").classList.toggle("active", mass);
+      document.getElementById("mode-single").setAttribute("aria-selected", String(!mass));
+      document.getElementById("mode-mass").setAttribute("aria-selected", String(mass));
+      document.getElementById("open-config").hidden = mass;
+      document.getElementById("open-solutions").hidden = mass || !(ui.solutions || []).length;
+      document.getElementById("mode-description").textContent = mass
+        ? "Monte a matriz abaixo; nenhuma pilha sobe antes de “Rodar matriz”."
+        : "Mostrando o último ataque selecionado.";
+    }
+
+    function openMassMode() {
+      if (massUi.dashboardMode !== "mass") {
+        massUi.previousRunId = ui.selectedRunId && ui.selectedRunId !== "live"
+          ? ui.selectedRunId
+          : (ui.state && ui.state.run_id) || "live";
+      }
+      refreshMassControls();
+      syncMassFromSingle();
+      massUi.previewing = true;
+      massUi.canvas.userMoved = false;
+      paintDashboardMode("mass");
+      previewMass();
+    }
+
+    async function returnToSingleMode() {
+      if (massUi.server && massUi.server.running) {
+        const result = await postJSON("/api/mass/stop", {});
+        massUi.server = result;
+      }
+      paintDashboardMode("single");
+      const previous = massUi.previousRunId || "live";
+      massUi.previousRunId = null;
+      await selectRun(previous);
+    }
+
+    function initMass() {
+      refreshMassControls();
+      massUi.ready = true;
+      paintDashboardMode("single");
+      bindMassCanvas();
+      document.querySelectorAll(".mass-controls input, .mass-controls select").forEach((control) => {
+        control.addEventListener(control.type === "number" ? "input" : "change", () => {
+          if (control.id === "mass-policy") syncMassDepthLimit();
+          if (control.id === "mass-depth-max") renderDepthToggles();
+          previewMass();
+        });
+      });
+      document.getElementById("mass-depth-skip").addEventListener("click", (event) => {
+        const chip = event.target.closest(".mass-depth-chip");
+        if (!chip) return;
+        const depth = Number(chip.dataset.depth);
+        if (massUi.skipDepths.has(depth)) massUi.skipDepths.delete(depth);
+        else massUi.skipDepths.add(depth);
+        renderDepthToggles();
+        if (!(massUi.server && massUi.server.running)) previewMass();
+      });
+      document.getElementById("mass-start").onclick = async () => {
+        const body = massBody();
+        if (!body.modes.length) { document.getElementById("mass-summary").textContent = "Selecione ao menos um modo."; return; }
+        if (!body.depths.length) { document.getElementById("mass-summary").textContent = "Selecione ao menos um nível (todos estão ignorados)."; return; }
+        massUi.previewing = false;
+        const result = await postJSON("/api/mass/start", body);
+        if (!result.ok) {
+          massUi.previewing = true;
+          document.getElementById("mass-summary").textContent = result.error || "falha ao iniciar";
+          return;
+        }
+        massUi.server = result;
+        renderMass(result);
+      };
+      document.getElementById("mass-stop").onclick = async () => {
+        const result = await postJSON("/api/mass/stop", {});
+        massUi.server = result;
+        massUi.previewing = false;
+        renderMass(result);
+      };
+      document.getElementById("mode-mass").onclick = () => openMassMode();
+      document.getElementById("mode-single").onclick = () => returnToSingleMode();
+      document.getElementById("mass-cancel").onclick = () => returnToSingleMode();
+      connectMassStream();
+    }
+
     async function boot() {
       bindMap();
       bindTerminal();
       renderModelPicks(["gpt-4o", "gpt-5.6-sol"]);
       renderPipeline();
       await selectRun("live", { resetFrames: true });
+      initMass();
     }
     boot();
   </script>

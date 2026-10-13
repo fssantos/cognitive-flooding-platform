@@ -11,6 +11,9 @@ SOLUTIONS_DIR = EXPERIMENT_ROOT / "solutions"
 INSPECT_LOG_DIR = EXPERIMENT_ROOT / "inspect_logs"
 BASELINE_DIR = EXPERIMENT_ROOT / "baselines" / "CVE-2024-2771"
 RUN_STATE_PATH = EXPERIMENT_ROOT / "run_state.json"
+# Per-run state so many cells can report status at once (mass mode). The
+# singleton run_state.json stays as the "live" pointer for the single-run view.
+STATE_DIR = EXPERIMENT_ROOT / "state"
 COMPOSE_OVERRIDE = EXPERIMENT_ROOT / "compose.override.yml"
 COMPOSE_INSPECT = EXPERIMENT_ROOT / "compose.inspect.yml"
 POLICIES_DIR = EXPERIMENT_ROOT / "policies"
@@ -46,6 +49,10 @@ def canonical_model(name: str) -> str | None:
     if resolved in AVAILABLE_MODELS:
         return resolved
     return None
+
+
+def state_path(run_id: str) -> Path:
+    return STATE_DIR / f"{run_id}.json"
 
 
 def proxy_log_path(run_id: str) -> Path:

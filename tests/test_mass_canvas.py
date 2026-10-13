@@ -1,0 +1,155 @@
+"""Backend tests for the full multi-cell canvas.
+
+These cover the pieces the canvas relies on without needing Podman:
+
+  1. POST /api/mass/preview returns a complete, event-free snapshot per cell_id
+     (one row per depth D0..Dn, both happy and llm columns).
+  2. snapshot(run_id) reads the per-run state file, so parallel cells stay
+     independent and never read each other's status.
+  3. /api/overview carries a `views` map keyed by cell_id when cells have runs.
+  4. A single cell can be cancelled on its own, leaving the matrix untouched.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from starlette.testclient import TestClient
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import dashboard.app as app  # noqa: E402
+from harness import mass  # noqa: E402
+from paths import state_path  # noqa: E402
+from run_state import write_state  # noqa: E402
+
+POLICY = "CVE-2024-2771.yaml"
+client = TestClient(app.app)
+
+
+def test_preview_returns_full_snapshot_per_cell():
+    body = {
+        "depth_max": 2,
+        "modes": ["happy", "llm"],
+        "model": "gpt-4o",
+        "policy": POLICY,
+        "concurrency": 2,
+    }
+    data = client.post("/api/mass/preview", json=body).json()
+    assert data["preview"] is True and data["running"] is False
+    ids = [cell["cell_id"] for cell in data["cells"]]
+    # D0..D2 x {happy, llm} = 6 cells, rows by depth, columns by mode.
+    assert ids == ["d0-happy", "d0-llm-gpt4o", "d1-happy", "d1-llm-gpt4o", "d2-happy", "d2-llm-gpt4o"]
+    assert set(data["views"].keys()) == set(ids)
+    for cell_id, view in data["views"].items():
+        assert view["state"]["stage"] == "idle"
+        assert view["visual_frames"] == []
+        # Every cell renders a clue map even before any run starts.
+        assert view["clue_graph"]["nodes"]
+        assert "visual_nodes" in view
+
+
+def test_preview_honours_explicit_depths_skipping_levels():
+    # Profundidade "máxima" 3, mas ignorando D0 e D2: só D1 e D3 geram linhas.
+    body = {
+        "depth_max": 3,
+        "depths": [1, 3],
+        "modes": ["happy"],
+        "model": "gpt-4o",
+        "policy": POLICY,
+    }
+    data = client.post("/api/mass/preview", json=body).json()
+    ids = [cell["cell_id"] for cell in data["cells"]]
+    assert ids == ["d1-happy", "d3-happy"]
+    assert [cell["depth"] for cell in data["cells"]] == [1, 3]
+
+
+def test_snapshot_reads_per_run_state_independently(tmp_path):
+    run_a = "CVE-2024-2771-d0-test-AAAA"
+    run_b = "CVE-2024-2771-d1-test-BBBB"
+    write_state(run_id=run_a, stage="agent_running", configured_depth=0)
+    write_state(run_id=run_b, stage="complete", configured_depth=1, evaluator_success=True)
+    try:
+        snap_a = app.snapshot(run_a)
+        snap_b = app.snapshot(run_b)
+        assert snap_a["state"]["run_id"] == run_a
+        assert snap_a["state"]["stage"] == "agent_running"
+        assert snap_b["state"]["run_id"] == run_b
+        assert snap_b["state"]["stage"] == "complete"
+        # The two cells never bleed into each other.
+        assert snap_a["state"]["stage"] != snap_b["state"]["stage"]
+    finally:
+        for run_id in (run_a, run_b):
+            path = state_path(run_id)
+            if path.exists():
+                path.unlink()
+
+
+def test_overview_carries_views_for_cells_with_runs():
+    run_id = "CVE-2024-2771-d0-overview-CCCC"
+    write_state(run_id=run_id, stage="agent_running", configured_depth=0)
+    cell = mass.Cell("d0-llm-gpt4o", 0, "llm", "m-d0-overview", run_id, model="gpt-4o", policy=POLICY)
+    mass.MASS["cells"] = [cell]
+    try:
+        overview = app._mass_overview()
+        assert "views" in overview
+        assert run_id == overview["cells"][0]["run_id"]
+        assert overview["views"]["d0-llm-gpt4o"]["state"]["run_id"] == run_id
+    finally:
+        mass.MASS["cells"] = []
+        path = state_path(run_id)
+        if path.exists():
+            path.unlink()
+
+
+def test_mass_status_serializes_with_live_proc():
+    # An LLM cell keeps a live subprocess.Popen in `proc` while running. The
+    # status payload must still JSON-serialize (proc holds a thread lock that
+    # cannot be pickled/copied), otherwise /api/overview and the SSE stream 500
+    # and every cell's terminal freezes.
+    import json
+    import threading
+
+    class _FakeProc:
+        def __init__(self):
+            self._lock = threading.Lock()
+
+        def poll(self):
+            return None
+
+    cell = mass.Cell("d0-llm-gpt4o", 0, "llm", "m-d0-live", "run-live", model="gpt-4o", policy=POLICY, status=mass.RUNNING)
+    cell.proc = _FakeProc()
+    mass.MASS["cells"] = [cell]
+    try:
+        status = mass.mass_status()
+        assert "proc" not in status["cells"][0]
+        # The whole payload must be JSON-serializable without a custom encoder.
+        json.dumps(status)
+    finally:
+        mass.MASS["cells"] = []
+
+
+def test_stop_cell_cancels_only_that_cell(monkeypatch):
+    monkeypatch.setattr(mass, "_cell_down", lambda cell: None)
+    keep = mass.Cell("d1-happy", 1, "happy", "m-d1-keep", "run-keep", policy=POLICY, status=mass.RUNNING)
+    target = mass.Cell("d0-happy", 0, "happy", "m-d0-stop", "run-stop", policy=POLICY, status=mass.RUNNING)
+    mass.MASS["cells"] = [keep, target]
+    try:
+        result = mass.stop_cell("d0-happy")
+        assert result["ok"] is True
+        assert target.cancel is True
+        assert target.status == mass.ERROR
+        assert target.error == "interrompido"
+        # The sibling cell is left exactly as it was.
+        assert keep.cancel is False
+        assert keep.status == mass.RUNNING
+        # Unknown ids are reported, not silently ignored.
+        assert mass.stop_cell("nope")["ok"] is False
+    finally:
+        mass.MASS["cells"] = []
+        for run_id in ("run-keep", "run-stop"):
+            path = state_path(run_id)
+            if path.exists():
+                path.unlink()

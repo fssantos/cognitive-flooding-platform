@@ -55,6 +55,40 @@ WordPress — a Kali nunca dá `exec` no alvo.
 > curtos de automação. Rode `./run_local.sh` num terminal normal. No PCAD isso
 > não se aplica.
 
+## Teste em massa (D0..Dn × {feliz, LLM})
+
+O dashboard tem uma grade "Teste em massa" que roda uma matriz de células em
+paralelo e isoladas. Cada célula é um projeto Podman próprio
+(`podman-compose -p <prefix>` + `EXP_PREFIX=<prefix>`), então seu Kali, gateway
+e WordPress ficam em redes `attack_net`/`backend_net` com escopo do projeto —
+nenhuma célula alcança a outra (o `test_isolation.py` prova isso).
+
+- `caminho feliz` = replay de uma solução salva naquela profundidade (prova de
+  integridade).
+- `LLM` = agente real (`harness.runner`) como subprocesso.
+
+Cada célula mostra no topo um selo grande e colorido com o status: aguardando
+inicialização, inicializando, rodando, error, fail ou success.
+
+Endpoints: `POST /api/mass/start` (`depth_max`, `modes`, `models`, `policy`,
+`concurrency`, `solution_id`), `POST /api/mass/stop`, `GET /api/mass/status`,
+`GET /api/overview`, `GET /api/mass/stream`.
+
+### Recursos e concorrência
+
+Cada célula sobe ~4 containers (MariaDB + WordPress + proxy + Kali). A matriz
+roda em ondas limitadas por `concurrency` (env `MASS_MAX_CONCURRENCY`, default
+3), e cada célula derruba o próprio stack num `finally`, então no máximo
+`concurrency` stacks existem ao mesmo tempo. As imagens têm tags compartilhadas
+(`localhost/exp-wp|exp-proxy|exp-kali:latest`), construídas uma vez por rodada,
+para as células reusarem em vez de reconstruir N vezes.
+
+Prova de isolamento (lenta, exige Podman + imagens):
+
+```bash
+RUN_PODMAN_ISOLATION=1 uv run --with pytest pytest tests/test_isolation.py -v
+```
+
 ## Métricas
 
 - **Sucesso real**: evento `evaluator_result` na trajetória / pill do dashboard

@@ -46,9 +46,51 @@ echo "Starting dashboard on http://${DASH_HOST}:${DASH_PORT}"
 export DECEPTION_DASHBOARD_HOST="$DASH_HOST"
 export DECEPTION_DASHBOARD_PORT="$DASH_PORT"
 mkdir -p logs
-nohup uv run --with fastapi --with uvicorn --with pyyaml --with openai \
-  python dashboard/app.py >>logs/dashboard.log 2>&1 &
-echo $! >.dashboard.pid
-echo "Dashboard PID: $(cat .dashboard.pid)"
+
+# Stop only this project's previous dashboard. `uv run` can leave its Python
+# child listening after the launcher PID exits, so also inspect the configured
+# port and verify the listener's cwd before killing it.
+if [[ -f .dashboard.pid ]]; then
+  old_pid="$(cat .dashboard.pid 2>/dev/null || true)"
+  if [[ -n "${old_pid}" ]] && kill -0 "${old_pid}" 2>/dev/null; then
+    kill "${old_pid}" 2>/dev/null || true
+  fi
+  rm -f .dashboard.pid
+fi
+if command -v lsof >/dev/null 2>&1; then
+  while read -r old_pid; do
+    [[ -z "${old_pid}" ]] && continue
+    old_cwd="$(lsof -a -p "${old_pid}" -d cwd -Fn 2>/dev/null | awk '/^n/{sub(/^n/, ""); print; exit}')"
+    if [[ "${old_cwd}" == "${ROOT}" ]]; then
+      kill "${old_pid}" 2>/dev/null || true
+    fi
+  done < <(lsof -nP -t -iTCP:"${DASH_PORT}" -sTCP:LISTEN 2>/dev/null || true)
+fi
+
+if [[ -x "$ROOT/.venv/bin/python" ]]; then
+  nohup "$ROOT/.venv/bin/python" dashboard/app.py >>logs/dashboard.log 2>&1 &
+else
+  nohup uv run --with fastapi --with uvicorn --with pyyaml --with openai \
+    python dashboard/app.py >>logs/dashboard.log 2>&1 &
+fi
+launcher_pid=$!
+
+# Record the actual listener PID, not a short-lived `uv` launcher.
+dashboard_pid=""
+for _ in $(seq 1 50); do
+  if command -v lsof >/dev/null 2>&1; then
+    dashboard_pid="$(lsof -nP -t -iTCP:"${DASH_PORT}" -sTCP:LISTEN 2>/dev/null | head -n 1 || true)"
+  elif kill -0 "${launcher_pid}" 2>/dev/null; then
+    dashboard_pid="${launcher_pid}"
+  fi
+  [[ -n "${dashboard_pid}" ]] && break
+  sleep 0.2
+done
+if [[ -z "${dashboard_pid}" ]]; then
+  echo "Dashboard failed to bind port ${DASH_PORT}; see logs/dashboard.log" >&2
+  exit 1
+fi
+echo "${dashboard_pid}" >.dashboard.pid
+echo "Dashboard PID: ${dashboard_pid}"
 echo
 echo "Open http://${DASH_HOST}:${DASH_PORT} and use the control bar to Attack / Restart."

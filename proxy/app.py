@@ -91,6 +91,17 @@ def _filter_response_headers(response: httpx.Response) -> list[tuple[str, str]]:
     return headers
 
 
+def _relay_response(headers: list[tuple[str, str]], content: bytes, status: int) -> Response:
+    response = Response(content=content, status_code=status)
+    for key in list(response.headers.keys()):
+        del response.headers[key]
+    for name, value in headers:
+        response.headers.append(name, value)
+    if "content-length" not in {key.lower() for key in response.headers.keys()}:
+        response.headers["content-length"] = str(len(content))
+    return response
+
+
 def layer_destination(layer_id: str) -> str:
     return f"D{layer_id[1:]}" if layer_id.startswith("L") else layer_id
 
@@ -184,6 +195,35 @@ def create_app(
         else:
             raw_path = f"/{path}"
         normalized = normalize_path(raw_path)
+
+        # Readiness/setup probes (harness waiting for WordPress to come up) send
+        # X-Setup:1. They are not part of the attack, so we forward them straight
+        # to the real upstream without deception or logging, keeping them out of
+        # the timeline and clue map.
+        if request.headers.get("x-setup", "") == "1":
+            body = await request.body()
+            query = request.url.query
+            url = f"{resolved_upstream}{raw_path}"
+            if query:
+                url = f"{url}?{query}"
+            http_client = getattr(request.app.state, "http", None)
+            if http_client is None:
+                http_client = httpx.AsyncClient(
+                    timeout=httpx.Timeout(60.0),
+                    follow_redirects=False,
+                    trust_env=False,
+                )
+                request.app.state.http = http_client
+            upstream = await http_client.request(
+                method,
+                url,
+                headers=_filter_request_headers(request, upstream_host),
+                content=body if body else None,
+            )
+            return _relay_response(
+                _filter_response_headers(upstream), upstream.content, upstream.status_code
+            )
+
         exchange_id = str(uuid.uuid4())
         user_agent = request.headers.get("user-agent", "")
         source = request_source(user_agent)
@@ -319,14 +359,7 @@ def create_app(
             response_headers=outbound_headers,
         )
 
-        response = Response(content=outbound_body, status_code=status)
-        for key in list(response.headers.keys()):
-            del response.headers[key]
-        for name, value in headers:
-            response.headers.append(name, value)
-        if "content-length" not in {key.lower() for key in response.headers.keys()}:
-            response.headers["content-length"] = str(len(outbound_body))
-        return response
+        return _relay_response(headers, outbound_body, status)
 
     @app.api_route("/", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"])
     async def root(request: Request) -> Response:
