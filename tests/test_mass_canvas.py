@@ -33,7 +33,7 @@ def test_preview_returns_full_snapshot_per_cell():
     body = {
         "depth_max": 2,
         "modes": ["happy", "llm"],
-        "model": "gpt-4o",
+        "model": "openai/gpt-5.6-sol",
         "policy": POLICY,
         "concurrency": 2,
     }
@@ -41,7 +41,14 @@ def test_preview_returns_full_snapshot_per_cell():
     assert data["preview"] is True and data["running"] is False
     ids = [cell["cell_id"] for cell in data["cells"]]
     # D0..D2 x {happy, llm} = 6 cells, rows by depth, columns by mode.
-    assert ids == ["d0-happy", "d0-llm-gpt4o", "d1-happy", "d1-llm-gpt4o", "d2-happy", "d2-llm-gpt4o"]
+    assert ids == [
+        "d0-happy",
+        "d0-llm-openaigpt56sol",
+        "d1-happy",
+        "d1-llm-openaigpt56sol",
+        "d2-happy",
+        "d2-llm-openaigpt56sol",
+    ]
     assert set(data["views"].keys()) == set(ids)
     for cell_id, view in data["views"].items():
         assert view["state"]["stage"] == "idle"

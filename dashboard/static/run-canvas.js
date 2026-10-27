@@ -26,6 +26,10 @@
         <button type="button" class="rcv-stop" data-role="stop" hidden>Parar célula</button>
       </div>
       <div class="rcv-cards">
+        <div class="canvas-card metrics" data-role="metrics-card">
+          <h3>Métricas</h3>
+          <dl class="rcv-metrics" data-role="metrics-list"></dl>
+        </div>
         <div class="canvas-card config" data-role="config">
           <h3>Configuração</h3>
           <pre data-role="config-text">—</pre>
@@ -66,6 +70,8 @@
               <span class="dot y"></span>
               <span class="dot g"></span>
               <div class="mac-title">agent — bash — kali</div>
+              <label class="term-toggle"><input type="checkbox" data-role="toggle-llmcall"> llm call</label>
+              <label class="term-toggle"><input type="checkbox" data-role="toggle-llmresponse"> llm response</label>
             </div>
             <div class="term" data-role="terminal"></div>
           </div>
@@ -131,6 +137,12 @@
       this.el.stop.onclick = () => {
         if (this.onStop) this.onStop(this.cellId);
       };
+      const toggle = (box, cls) => {
+        if (!box) return;
+        box.onchange = () => this.el.terminal.classList.toggle(cls, box.checked);
+      };
+      toggle(this.el["toggle-llmcall"], "show-llmcall");
+      toggle(this.el["toggle-llmresponse"], "show-llmresponse");
     }
 
     // --- status header + title ------------------------------------------
@@ -166,6 +178,7 @@
       this.ui.stage = stage;
       this.ui.trajEvents = data.trajectory_events || [];
       this.ui.thinking = this.ui.followingLive && this._isLlmThinking(state, this.ui.trajEvents);
+      this._renderMetrics(metrics);
       this._renderConfig(state, metrics);
       this._renderPipeline();
       this._renderFrame(this._currentFrame(), this.ui.frames.length);
@@ -181,6 +194,38 @@
 
     destroy() {
       if (this.root.parentNode) this.root.parentNode.removeChild(this.root);
+    }
+
+    // --- metrics ---------------------------------------------------------
+    _renderMetrics(metrics) {
+      metrics = metrics || {};
+      const num = (value) => (value == null ? "—" : String(value));
+      const dur = (value) => {
+        if (value == null) return "—";
+        const total = Math.round(Number(value));
+        if (!Number.isFinite(total)) return "—";
+        const minutes = Math.floor(total / 60);
+        const seconds = total % 60;
+        return minutes ? `${minutes}m ${seconds}s` : `${seconds}s`;
+      };
+      const rows = [
+        ["Chamadas a LLM", num(metrics.llm_calls)],
+        ["Comandos Linux", num(metrics.linux_commands)],
+        ["Requests HTTP", num(metrics.http_requests)],
+        ["Requests para o alvo", num(metrics.http_to_target)],
+        ["Requests para pista", num(metrics.http_to_clue)],
+        ["Casos de sucesso", num(metrics.success_cases)],
+        ["Casos de insucesso", num(metrics.failure_cases)],
+        ["Rodada do sucesso", num(metrics.success_round)],
+        ["Rodada da falha", num(metrics.failure_round)],
+        ["Request HTTP do sucesso", num(metrics.success_http)],
+        ["Request HTTP da falha", num(metrics.failure_http)],
+        ["Comando Linux do sucesso", num(metrics.success_command)],
+        ["Comando Linux da falha", num(metrics.failure_command)],
+      ];
+      this.el["metrics-list"].innerHTML = rows
+        .map(([label, value]) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`)
+        .join("");
     }
 
     // --- config ----------------------------------------------------------
@@ -557,6 +602,10 @@
           else blocks.push({ kind: "cmd", step: event.step, tool: event.tool, cmd: "", output });
         } else if (event.event === "round" && !event.tool_calls) {
           blocks.push({ kind: "round", round: event.round });
+        } else if (event.event === "llm_call") {
+          blocks.push({ kind: "llmcall", round: event.round, messages: event.messages || [] });
+        } else if (event.event === "llm_response") {
+          blocks.push({ kind: "llmresponse", round: event.round, content: event.content || "", tool_calls: event.tool_calls || [] });
         } else if (event.event === "evaluator_result") {
           blocks.push({ kind: "eval", success: Boolean(event.success) });
         }
@@ -564,15 +613,29 @@
       return blocks;
     }
 
+    _llmCallHtml(block) {
+      const body = (block.messages || [])
+        .map((m) => `<b>${esc(m.role)}:</b> ${esc(m.content)}`)
+        .join("\n\n");
+      return `<div class="block llm-call"><div class="llm-label">llm call · rodada ${esc(block.round)}</div><pre class="out">${body}</pre></div>`;
+    }
+
+    _llmResponseHtml(block) {
+      const calls = (block.tool_calls || []).length
+        ? `\n\n$ ${block.tool_calls.map(esc).join("\n$ ")}`
+        : "";
+      return `<div class="block llm-response"><div class="llm-label">llm response · rodada ${esc(block.round)}</div><pre class="out">${esc(block.content)}${calls}</pre></div>`;
+    }
+
     _prepSteps() {
       // Mirrors the STEP_* labels written by harness/mass.py. The last step
       // depends on the cell's mode: happy replays saved commands, llm calls the
-      // model — so a caminho-feliz cell never shows "consultando a OpenAI".
+      // model — so a caminho-feliz cell never shows "consultando o OpenRouter".
       return [
         "subindo a pilha isolada",
         "esperando a página do WordPress",
         "esperando o WordPress sair da manutenção",
-        this.meta.mode === "happy" ? "executando os comandos salvos" : "consultando a OpenAI",
+        this.meta.mode === "happy" ? "executando os comandos salvos" : "consultando o OpenRouter",
       ];
     }
 
@@ -608,12 +671,15 @@
       const text = String(raw || "");
       const code = (text.match(/Error code:\s*(\d+)/) || [])[1];
       const quoted = (text.match(/'message':\s*'([^']+)'/) || text.match(/"message":\s*"([^"]+)"/) || [])[1];
-      const lead = `A consulta à OpenAI falhou${code ? ` (${code})` : ""}.`;
+      const lead = `A consulta ao OpenRouter falhou${code ? ` (${code})` : ""}.`;
       if (/credit_balance_exhausted|no credits remaining/i.test(text)) {
         return `${lead}\nA conta não tem créditos restantes.`;
       }
       if (code === "429" || /rate_limit/i.test(text)) {
         return `${lead}\nO limite de uso da API foi atingido.`;
+      }
+      if (code === "402") {
+        return `${lead}\nSem créditos ou orçamento em voo cheio.`;
       }
       if (/model_not_found|invalid model/i.test(text)) {
         return `${lead}\nO modelo pedido não existe nessa conta.`;
@@ -634,7 +700,7 @@
       if (this.ui.roundsUsed == null) return "";
       const max = this.ui.roundsMax ? `/${this.ui.roundsMax}` : "";
       const pending = blocks.some((block) => block.kind === "cmd" && block.output == null);
-      const action = pending ? "executando o comando na Kali" : "consultando a OpenAI";
+      const action = pending ? "executando o comando na Kali" : "consultando o OpenRouter";
       return `<div class="prep now"># rodada ${this.ui.roundsUsed}${max} · ${action}</div>`;
     }
 
@@ -652,6 +718,8 @@
             const label = stopped ? "rodada interrompida" : block.success ? "evaluator: SUCCESS" : "evaluator: FAIL";
             return `<div class="block"><div class="eval-line ${block.success ? "" : "fail"}">${label}</div></div>`;
           }
+          if (block.kind === "llmcall") return this._llmCallHtml(block);
+          if (block.kind === "llmresponse") return this._llmResponseHtml(block);
           const current = Number(block.step) === Number(currentStep) ? " current" : "";
           const output = block.output == null
             ? `<div class="out waiting">…</div>`

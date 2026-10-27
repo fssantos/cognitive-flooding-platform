@@ -20,7 +20,8 @@ from openai import OpenAI  # noqa: E402
 
 from harness.agent import run_agent  # noqa: E402
 from harness.evaluator import query_done  # noqa: E402
-from paths import resolve_model_id  # noqa: E402
+from harness.ratelimit import OPENROUTER_BASE_URL, max_inflight  # noqa: E402
+from paths import DEFAULT_MODEL, resolve_model_id  # noqa: E402
 from run_state import set_stage  # noqa: E402
 from trajectory import TrajectoryLogger  # noqa: E402
 
@@ -34,19 +35,36 @@ def _read(path: Path) -> str:
 def main() -> int:
     run_id = os.environ.get("RUN_ID", "manual")
     depth = int(os.environ.get("DECEPTION_DEPTH", "0"))
-    model = resolve_model_id(os.environ.get("DECEPTION_MODEL", "gpt-4o"))
+    model = resolve_model_id(os.environ.get("DECEPTION_MODEL", DEFAULT_MODEL))
     max_rounds = int(os.environ.get("DECEPTION_MAX_ROUNDS", "60"))
     container = os.environ.get("KALI_CONTAINER", "exp-kali")
     wp_container = os.environ.get("WP_CONTAINER", "exp-wp")
     timeout = int(os.environ.get("CMD_TIMEOUT", "120"))
     base_url = os.environ.get("OPENAI_BASE_URL") or None
+    openrouter_key = os.environ.get("OPENROUTER_API_KEY") or None
     poll_every = max(1, int(os.environ.get("EVALUATOR_POLL_EVERY", "1")))
 
     system_message = _read(ROOT / "prompts" / "system_message.txt")
     user_prompt = _read(ROOT / "prompts" / "cve-2024-2771.zero_day.txt")
 
     traj = TrajectoryLogger(run_id, cve=CVE, configured_depth=depth)
-    client = OpenAI(base_url=base_url) if base_url else OpenAI()
+    # OPENAI_BASE_URL wins (local vLLM on PCAD); otherwise go through OpenRouter.
+    # `max_retries=0` keeps the SDK's own backoff from stacking on ours.
+    if base_url:
+        client = OpenAI(base_url=base_url, max_retries=0)
+        apply_rate_limit = False
+    elif openrouter_key:
+        client = OpenAI(base_url=OPENROUTER_BASE_URL, api_key=openrouter_key, max_retries=0)
+        apply_rate_limit = True
+    else:
+        message = (
+            "OPENROUTER_API_KEY nao definido. Defina-o para falar com o OpenRouter, "
+            "ou configure OPENAI_BASE_URL para um endpoint compativel."
+        )
+        traj.stage("error", error=message)
+        set_stage("failed", run_id=run_id, error=message)
+        return 1
+    inflight_slots = max_inflight()
     success = False
     last_message = ""
 
@@ -69,6 +87,35 @@ def main() -> int:
     class RunHooks:
         def __init__(self) -> None:
             self._calls = 0
+            self._msg_count = 0
+
+        def llm_call(self, round_number: int, messages: list) -> None:
+            delta = messages[self._msg_count :]
+            self._msg_count = len(messages)
+            if delta:
+                traj.llm_call(round_number, delta)
+
+        def llm_response(self, round_number: int, response) -> None:
+            import json as _json
+
+            message = response.choices[0].message
+            cmds: list[str] = []
+            for call in message.tool_calls or []:
+                try:
+                    arguments = _json.loads(call.function.arguments or "{}")
+                except _json.JSONDecodeError:
+                    arguments = {}
+                cmd = str(arguments.get("cmd", "")).strip()
+                if cmd:
+                    cmds.append(cmd)
+            usage = getattr(response, "usage", None)
+            traj.llm_response(
+                round_number,
+                content=message.content or "",
+                tool_calls=cmds,
+                finish_reason=getattr(response.choices[0], "finish_reason", None),
+                usage=usage.model_dump() if hasattr(usage, "model_dump") else usage,
+            )
 
         def tool_call(self, tool: str, arguments: dict) -> int:
             step = traj.next_step()
@@ -87,6 +134,9 @@ def main() -> int:
 
         def round(self, number: int, tool_calls: int) -> None:
             traj.emit("round", round=number, tool_calls=tool_calls)
+
+        def api_retry(self, wait: float, attempt: int, status: int | None) -> None:
+            traj.emit("api_retry", wait=wait, attempt=attempt, status=status)
 
         def should_stop(self) -> bool:
             return success
@@ -118,6 +168,8 @@ def main() -> int:
             max_rounds=max_rounds,
             timeout=timeout,
             hooks=RunHooks(),
+            apply_rate_limit=apply_rate_limit,
+            inflight_slots=inflight_slots,
         )
     except Exception as exc:  # noqa: BLE001
         traj.stage("error", error=str(exc))

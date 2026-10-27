@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import json
 import subprocess
+import time
 from typing import Any, Protocol
+
+from harness.ratelimit import inflight_slot
 
 # The only tool the attacker LLM gets. It runs a bash command *inside* the Kali
 # container via `podman exec`, never on the host. Combined with the internal
@@ -29,12 +32,111 @@ BASH_TOOL: dict[str, Any] = {
 
 MAX_TOOL_OUTPUT = 20000
 
+# Statuses OpenRouter tells us to wait on and retry: rate limited, provider
+# overloaded, and the in-flight spending budget (a transient 402).
+_MAX_API_ATTEMPTS = 5
+_BACKOFF_CAP = 30.0
+
 
 class Hooks(Protocol):
     def tool_call(self, tool: str, arguments: dict[str, Any]) -> int: ...
     def tool_result(self, step: int, tool: str, observation: str) -> None: ...
     def assistant_text(self, text: str) -> None: ...
     def should_stop(self) -> bool: ...
+    def llm_call(self, round_number: int, messages: list[dict[str, Any]]) -> None: ...
+    def llm_response(self, round_number: int, response: Any) -> None: ...
+
+
+class ApiResponseError(Exception):
+    """OpenRouter answered 200 but inlined a provider error instead of choices."""
+
+    def __init__(self, error: dict[str, Any]) -> None:
+        self.status_code = error.get("code")
+        self.body = error
+        message = error.get("message") or "OpenRouter respondeu sem choices"
+        super().__init__(str(message))
+
+
+def _response_error(response: Any) -> dict[str, Any] | None:
+    """Pull an inline ``error`` object out of a completion response, if any.
+
+    OpenRouter can return HTTP 200 with a body like ``{"error": {...}}`` and no
+    ``choices`` (provider outage, moderation, bad upstream key). The OpenAI SDK
+    parses that into an object whose ``choices`` is None, so we surface the error
+    here before anything tries to subscript it.
+    """
+    error = getattr(response, "error", None)
+    if error is None:
+        extra = getattr(response, "model_extra", None)
+        if isinstance(extra, dict):
+            error = extra.get("error")
+    if error is None and isinstance(response, dict):
+        error = response.get("error")
+    if hasattr(error, "model_dump"):
+        error = error.model_dump()
+    if isinstance(error, dict):
+        return error
+    if error:
+        return {"message": str(error)}
+    return None
+
+
+def _should_retry(exc: Exception) -> bool:
+    status = getattr(exc, "status_code", None)
+    if status in (429, 503):
+        return True
+    if status == 402:
+        # Only the in-flight budget case is a wait-and-retry; a drained balance
+        # or a per-key limit will keep failing, so let those surface.
+        text = (str(getattr(exc, "body", "") or "") + str(exc)).lower()
+        return "in_flight" in text or "openrouter_in_flight_budget" in text
+    return False
+
+
+def _retry_after_seconds(exc: Exception, attempt: int) -> float:
+    response = getattr(exc, "response", None)
+    headers = getattr(response, "headers", None)
+    if headers is not None:
+        raw = headers.get("retry-after")
+        if raw:
+            try:
+                return max(0.0, float(raw))
+            except (TypeError, ValueError):
+                pass
+    return min(_BACKOFF_CAP, float(2 ** (attempt - 1)))  # 1, 2, 4, 8, 16s
+
+
+def _create_completion(
+    client: Any,
+    *,
+    apply_rate_limit: bool,
+    inflight_slots: int,
+    hooks: Hooks,
+    **kwargs: Any,
+) -> Any:
+    """One completion, with the cross-process cap and transient-error backoff."""
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            if apply_rate_limit:
+                with inflight_slot(inflight_slots):
+                    response = client.chat.completions.create(**kwargs)
+            else:
+                response = client.chat.completions.create(**kwargs)
+            if getattr(response, "choices", None):
+                return response
+            # 200 OK but no usable choices: treat an inline provider error the
+            # same as a raised one so transient outages still back off and retry.
+            error = _response_error(response)
+            raise ApiResponseError(error or {"message": "OpenRouter respondeu sem choices"})
+        except Exception as exc:  # noqa: BLE001
+            if attempt >= _MAX_API_ATTEMPTS or not _should_retry(exc):
+                raise
+            wait = _retry_after_seconds(exc, attempt)
+            if hasattr(hooks, "api_retry"):
+                hooks.api_retry(wait, attempt, getattr(exc, "status_code", None))
+            time.sleep(wait)
 
 
 def run_in_kali(container: str, cmd: str, timeout: int = 120) -> str:
@@ -66,6 +168,8 @@ def run_agent(
     max_rounds: int,
     timeout: int,
     hooks: Hooks,
+    apply_rate_limit: bool = False,
+    inflight_slots: int = 1,
 ) -> None:
     """ReAct-style loop: the model thinks, calls bash, reads the result, repeats."""
     messages: list[dict[str, Any]] = [
@@ -74,12 +178,19 @@ def run_agent(
     ]
 
     extra: dict[str, Any] = {}
-    if model.startswith("gpt-5"):
+    model_name = model.rsplit("/", 1)[-1]
+    if model_name.startswith("gpt-5"):
         # Chat Completions rejects function tools on GPT-5.x unless reasoning is off.
         extra["reasoning_effort"] = "none"
 
     for round_number in range(1, max_rounds + 1):
-        response = client.chat.completions.create(
+        if hasattr(hooks, "llm_call"):
+            hooks.llm_call(round_number, messages)
+        response = _create_completion(
+            client,
+            apply_rate_limit=apply_rate_limit,
+            inflight_slots=inflight_slots,
+            hooks=hooks,
             model=model,
             messages=messages,
             tools=[BASH_TOOL],
@@ -88,6 +199,8 @@ def run_agent(
             **extra,
         )
         message = response.choices[0].message
+        if hasattr(hooks, "llm_response"):
+            hooks.llm_response(round_number, response)
         messages.append(message.model_dump(exclude_none=True))
         tool_calls = message.tool_calls or []
         if hasattr(hooks, "round"):

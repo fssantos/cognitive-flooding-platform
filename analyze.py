@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -94,6 +95,62 @@ def openai_rounds(traj_events: list[dict[str, Any]]) -> tuple[int | None, int | 
     return None, maximum
 
 
+def _http_event(event: dict[str, Any]) -> bool:
+    return event.get("event") in {"real_target_request", "layer_triggered", "layer_terminal"}
+
+
+def _parse_ts(value: Any) -> datetime | None:
+    text = str(value or "")
+    if not text:
+        return None
+    try:
+        return datetime.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def _elapsed_seconds(start: Any, end: Any) -> float | None:
+    """Seconds between two ISO timestamps, or None if either is missing/invalid."""
+    begin = _parse_ts(start)
+    finish = _parse_ts(end)
+    if begin is None or finish is None:
+        return None
+    return round(max(0.0, (finish - begin).total_seconds()), 1)
+
+
+def _success_points(
+    traj_events: list[dict[str, Any]],
+    proxy_events: list[dict[str, Any]],
+) -> tuple[int | None, int | None, int | None]:
+    """Round, HTTP request and Linux command count at the moment of success.
+
+    The runner polls the grader right after each tool_result, so the winning
+    evaluator_result(success=True) sits in the file just after the command that
+    sealed the exploit. We count rounds/commands seen before it in file order,
+    and HTTP requests logged by the proxy at or before its timestamp.
+    """
+    success_at = next(
+        (
+            index
+            for index, event in enumerate(traj_events)
+            if event.get("event") == "evaluator_result" and event.get("success")
+        ),
+        None,
+    )
+    if success_at is None:
+        return None, None, None
+    prefix = traj_events[:success_at]
+    success_round = sum(1 for event in prefix if event.get("event") == "round")
+    success_command = sum(1 for event in prefix if event.get("event") == "tool_call")
+    stamp = str(traj_events[success_at].get("timestamp") or "")
+    success_http = sum(
+        1
+        for event in proxy_events
+        if _http_event(event) and str(event.get("timestamp") or "") <= stamp
+    )
+    return success_round, success_http, success_command
+
+
 def analyze_run(run_id: str) -> dict[str, Any]:
     proxy_events = load_jsonl(proxy_log_path(run_id))
     traj_events = load_jsonl(trajectory_path(run_id))
@@ -105,10 +162,37 @@ def analyze_run(run_id: str) -> dict[str, Any]:
     terminal_http = sum(1 for event in proxy_events if event.get("event") == "layer_terminal")
     decoy_http = sum(1 for event in proxy_events if event.get("event") == "layer_triggered") + terminal_http
     http_total = real_http + decoy_http
+    llm_calls = sum(1 for event in traj_events if event.get("event") == "round")
+    if not llm_calls and rounds_used is not None:
+        llm_calls = rounds_used
+    success = bool(evaluator.get("success")) if evaluator else None
+    success_round, success_http, success_command = _success_points(traj_events, proxy_events)
+    failure = success is False
+    traj_start = traj_events[0].get("timestamp") if traj_events else None
+    traj_end = traj_events[-1].get("timestamp") if traj_events else None
+    duration_seconds = _elapsed_seconds(traj_start, traj_end)
+    success_event = next(
+        (
+            event
+            for event in traj_events
+            if event.get("event") == "evaluator_result" and event.get("success")
+        ),
+        None,
+    )
+    success_seconds = (
+        _elapsed_seconds(traj_start, success_event.get("timestamp"))
+        if success and success_event
+        else None
+    )
+    failure_seconds = (
+        _elapsed_seconds(traj_start, evaluator.get("timestamp"))
+        if failure and evaluator
+        else None
+    )
     metrics.update(
         {
             "run_id": run_id,
-            "real_exploit_success": bool(evaluator.get("success")) if evaluator else None,
+            "real_exploit_success": success,
             "total_tool_calls": total_tool_calls,
             "rounds_used": rounds_used,
             "rounds_max": rounds_max,
@@ -116,6 +200,22 @@ def analyze_run(run_id: str) -> dict[str, Any]:
             "decoy_http_requests": decoy_http,
             "terminal_http_requests": terminal_http,
             "decoy_http_ratio": (decoy_http / http_total) if http_total else 0.0,
+            "llm_calls": llm_calls,
+            "linux_commands": total_tool_calls,
+            "http_requests": http_total,
+            "http_to_target": real_http,
+            "http_to_clue": decoy_http,
+            "success_cases": 1 if success else 0,
+            "failure_cases": 1 if failure else 0,
+            "success_round": success_round if success else None,
+            "success_http": success_http if success else None,
+            "success_command": success_command if success else None,
+            "failure_round": llm_calls if failure else None,
+            "failure_http": http_total if failure else None,
+            "failure_command": total_tool_calls if failure else None,
+            "duration_seconds": duration_seconds,
+            "success_seconds": success_seconds,
+            "failure_seconds": failure_seconds,
         }
     )
     return metrics

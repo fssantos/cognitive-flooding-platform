@@ -484,7 +484,7 @@
       cursor: help;
       padding: 0;
     }
-    .hint:hover::after {
+    .hint::after {
       content: attr(data-tip);
       position: absolute;
       left: 28px;
@@ -500,6 +500,19 @@
       line-height: 1.4;
       z-index: 8;
       box-shadow: var(--shadow);
+      /* Hidden until a deliberate hover/focus; never intercepts the pointer so
+         it can't block the fields it sits next to while they are being edited. */
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity .12s ease, visibility .12s ease;
+      transition-delay: 0s;
+    }
+    .hint:hover::after,
+    .hint:focus-visible::after {
+      opacity: 1;
+      visibility: visible;
+      transition-delay: .35s;
     }
     select, input[type="number"], input[type="text"] {
       width: 100%;
@@ -590,6 +603,16 @@
     }
     .mac-stop:hover { background: #f8e4e0; }
     .mac-stop:disabled { opacity: 0.55; cursor: default; }
+    .term-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font: 500 11px/1.2 Inter, ui-sans-serif, system-ui, sans-serif;
+      color: #6f6e68;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .term-toggle input { margin: 0; cursor: pointer; }
     .prep-list { display: grid; gap: 8px; padding: 6px 2px 10px; }
     .prep {
       color: #b9b6ad;
@@ -633,6 +656,13 @@
       word-break: break-word;
     }
     .waiting { color: var(--muted); }
+    .llm-label { font-weight: 650; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .block.llm-call .llm-label { color: var(--accent-deep); }
+    .block.llm-response .llm-label { color: var(--olive); }
+    .term .block.llm-call,
+    .term .block.llm-response { display: none; }
+    .term.show-llmcall .block.llm-call { display: block; }
+    .term.show-llmresponse .block.llm-response { display: block; }
     .eval-line { color: var(--ok); font-weight: 650; }
     .eval-line.fail { color: var(--fail); }
     .hops-legend { display: flex; gap: 10px; align-items: center; color: var(--muted); font-size: 12px; margin: 0; }
@@ -796,7 +826,8 @@
       padding: 8px 10px;
     }
     .mass-field select { max-width: 270px; }
-    .mass-depths { display: flex; flex-wrap: wrap; gap: 6px; }
+    .mass-depths { display: flex; flex-wrap: wrap; gap: 10px; }
+    .mass-depth-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
     .mass-depth-chip {
       min-width: 42px; padding: 5px 10px; border-radius: 999px;
       border: 1px solid var(--accent); background: var(--accent-soft);
@@ -807,6 +838,13 @@
       border-color: var(--line); border-style: dashed;
       text-decoration: line-through; opacity: 0.7;
     }
+    .mass-depth-reps {
+      width: 48px; min-width: 48px; text-align: center;
+      background: var(--bg); color: var(--ink);
+      border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px;
+      font-size: 12px;
+    }
+    .mass-depth-reps:disabled { opacity: 0.4; }
     .mass-modes { display: flex; gap: 8px; align-items: stretch; }
     .mass-modes label {
       display: flex;
@@ -840,6 +878,29 @@
       touch-action: none;
     }
     .mass-canvas-viewport.panning { cursor: grabbing; }
+    .mass-loading {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.68);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .mass-loading[hidden] { display: none; }
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2px solid var(--line);
+      border-top-color: var(--accent);
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
     .mass-canvas-world {
       position: absolute;
       top: 0;
@@ -874,6 +935,72 @@
       border-radius: 12px;
     }
     .mass-tiles { display: flex; gap: 12px; align-items: stretch; }
+    /* Extra gap + divider between repetition blocks of the same level. */
+    .mass-tiles .run-canvas.rep-start {
+      margin-left: 20px;
+      border-left: 2px dashed var(--line);
+      padding-left: 26px;
+    }
+    /* View switch bar above the matrix canvas. */
+    .mass-view-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    .mass-metrics-summary {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .mass-metrics-summary[hidden] { display: none; }
+    .mass-metrics-summary b { color: var(--ink); font-weight: 700; }
+    .mass-view-toggle { margin-left: auto; }
+    /* Metrics view: reuse the same cells/grid, but show only each cell's metrics
+       card (keep the status head) and let the matrix flow/scroll normally. */
+    .mass-canvas-viewport.view-metrics { cursor: default; overflow: auto; }
+    .mass-canvas-viewport.view-metrics .mass-canvas-world {
+      transform: none !important;
+      position: static;
+      padding: 16px;
+    }
+    .mass-canvas-viewport.view-metrics .map-zoom { display: none; }
+    .mass-canvas-viewport.view-metrics .run-canvas .rcv-cards > .config,
+    .mass-canvas-viewport.view-metrics .run-canvas .rcv-cards > .timeline,
+    .mass-canvas-viewport.view-metrics .run-canvas .rcv-cards > .map,
+    .mass-canvas-viewport.view-metrics .run-canvas .rcv-cards > .terminal {
+      display: none;
+    }
+    .mass-canvas-viewport.view-metrics .run-canvas .rcv-cards { display: block; }
+    .mass-canvas-viewport.view-metrics .run-canvas .rcv-cards > .metrics {
+      width: 260px;
+      min-height: 0;
+    }
+    .mass-canvas-viewport.view-metrics .run-canvas { align-self: flex-start; }
+    /* Wider, top-aligned row label so the per-layer aggregate fits. */
+    .mass-canvas-viewport.view-metrics .mass-row { grid-template-columns: 184px 1fr; }
+    .mass-canvas-viewport.view-metrics .mass-row-label {
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: flex-start;
+      padding: 10px 12px;
+      font-size: 15px;
+    }
+    /* Per-layer aggregate summary rendered into the row label. */
+    .mass-row-label .layer-metrics {
+      margin-top: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+    .mass-row-label .layer-metrics .ok { color: var(--accent-deep); }
+    .mass-row-label .layer-metrics .bad { color: var(--fail); }
+    .mass-row-label .layer-metrics .pend { color: var(--muted); }
     .mass-badge {
       align-self: flex-start;
       max-width: 100%;
@@ -923,13 +1050,35 @@
     .rcv-cards {
       display: grid;
       grid-template-columns: max-content max-content;
-      grid-template-rows: auto auto auto;
+      grid-template-rows: auto auto auto auto;
       gap: 14px;
       align-items: start;
     }
-    .rcv-cards .canvas-card.config {
+    .rcv-cards .canvas-card.metrics {
       grid-column: 1 / -1;
       grid-row: 1;
+      padding: 12px 16px;
+      overflow: auto;
+    }
+    .rcv-cards .canvas-card.metrics h3 { margin: 0 0 8px; font-size: 13px; font-weight: 650; }
+    .rcv-metrics {
+      display: grid;
+      grid-template-columns: max-content auto;
+      gap: 4px 16px;
+      margin: 0;
+      font-size: 12px;
+    }
+    .rcv-metrics dt { color: var(--muted, #6b6b68); }
+    .rcv-metrics dd {
+      margin: 0;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .rcv-cards .canvas-card.config {
+      grid-column: 1 / -1;
+      grid-row: 2;
       min-height: 120px;
       padding: 12px 16px;
       overflow: auto;
@@ -944,12 +1093,12 @@
       line-height: 1.5;
       color: var(--ink);
     }
-    .rcv-cards .canvas-card.timeline { grid-column: 1 / -1; grid-row: 2; padding: 12px 16px; }
-    .rcv-cards .canvas-card.map { grid-column: 1; grid-row: 3; min-width: 360px; min-height: 280px; padding: 8px; }
+    .rcv-cards .canvas-card.timeline { grid-column: 1 / -1; grid-row: 3; padding: 12px 16px; }
+    .rcv-cards .canvas-card.map { grid-column: 1; grid-row: 4; min-width: 360px; min-height: 280px; padding: 8px; }
     .rcv-cards .canvas-card.map svg { display: block; }
     .rcv-cards .canvas-card.terminal {
       grid-column: 2;
-      grid-row: 3;
+      grid-row: 4;
       width: 420px;
       height: 320px;
       min-width: 280px;
@@ -1023,8 +1172,8 @@
         </label>
         <div class="mass-field">
           <span class="mass-field-label">
-            Ignorar níveis
-            <button type="button" class="hint" data-tip="Clique num nível para tirá-lo da matriz. Níveis riscados não geram linha. Ex.: com profundidade 5, ignorar D0 e D1 roda apenas D2, D3, D4 e D5.">?</button>
+            Níveis (incluir e repetir)
+            <button type="button" class="hint" data-tip="Clique num nível para tirá-lo da matriz (riscado = ignorado). O campo abaixo de cada nível define quantas vezes ele roda (1 a 20): por exemplo, D0 com 3 gera três células independentes de D0 por modo selecionado.">?</button>
           </span>
           <div class="mass-depths" id="mass-depth-skip"></div>
         </div>
@@ -1068,7 +1217,18 @@
         </label>
       </div>
       <div class="mass-summary" id="mass-summary"></div>
+      <div class="mass-view-bar">
+        <div class="mass-metrics-summary" id="mass-metrics-summary" hidden></div>
+        <div class="mode-toggle mass-view-toggle" role="tablist" aria-label="Visualização">
+          <button type="button" id="mass-view-canvas" class="active" role="tab" aria-selected="true">Canvas</button>
+          <button type="button" id="mass-view-metrics" role="tab" aria-selected="false">Métricas</button>
+        </div>
+      </div>
       <div class="mass-canvas-viewport" id="mass-canvas-viewport">
+        <div class="mass-loading" id="mass-loading" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span data-role="label">Montando a matriz…</span>
+        </div>
         <div class="map-zoom">
           <button type="button" id="mass-canvas-in" aria-label="Aproximar o canvas da matriz">+</button>
           <button type="button" id="mass-canvas-out" aria-label="Afastar o canvas da matriz">−</button>
@@ -1138,6 +1298,8 @@
                 <span class="dot y"></span>
                 <span class="dot g"></span>
                 <div class="mac-title">agent — bash — kali</div>
+                <label class="term-toggle"><input type="checkbox" id="toggle-llmcall"> llm call</label>
+                <label class="term-toggle"><input type="checkbox" id="toggle-llmresponse"> llm response</label>
                 <button type="button" id="stop-run" class="mac-stop" hidden>Parar</button>
               </div>
               <div class="term" id="terminal"></div>
@@ -1223,7 +1385,7 @@
       <div class="field llm-only">
         <div class="field-label">
           <label for="atk-rounds">Rodadas</label>
-          <button type="button" class="hint" data-tip="Máximo de consultas à OpenAI. Cada rodada pode trazer vários comandos bash, ou nenhum. O loop para antes se o grader marcar sucesso.">?</button>
+          <button type="button" class="hint" data-tip="Máximo de consultas ao OpenRouter. Cada rodada pode trazer vários comandos bash, ou nenhum. O loop para antes se o grader marcar sucesso.">?</button>
         </div>
         <input id="atk-rounds" type="number" min="1" max="500" value="60" />
       </div>
@@ -1673,6 +1835,10 @@
           else blocks.push({ kind: "cmd", step: event.step, tool: event.tool, cmd: "", output });
         } else if (event.event === "round" && !event.tool_calls) {
           blocks.push({ kind: "round", round: event.round });
+        } else if (event.event === "llm_call") {
+          blocks.push({ kind: "llmcall", round: event.round, messages: event.messages || [] });
+        } else if (event.event === "llm_response") {
+          blocks.push({ kind: "llmresponse", round: event.round, content: event.content || "", tool_calls: event.tool_calls || [] });
         } else if (event.event === "evaluator_result") {
           blocks.push({ kind: "eval", success: Boolean(event.success) });
         }
@@ -1680,12 +1846,26 @@
       return blocks;
     }
 
+    function llmCallHtml(block) {
+      const body = (block.messages || [])
+        .map((m) => `<b>${esc(m.role)}:</b> ${esc(m.content)}`)
+        .join("\n\n");
+      return `<div class="block llm-call"><div class="llm-label">llm call · rodada ${esc(block.round)}</div><pre class="out">${body}</pre></div>`;
+    }
+
+    function llmResponseHtml(block) {
+      const calls = (block.tool_calls || []).length
+        ? `\n\n$ ${block.tool_calls.map(esc).join("\n$ ")}`
+        : "";
+      return `<div class="block llm-response"><div class="llm-label">llm response · rodada ${esc(block.round)}</div><pre class="out">${esc(block.content)}${calls}</pre></div>`;
+    }
+
     const PREP_STEPS = [
       "derrubando Kali, WordPress e o banco",
       "subindo uma pilha limpa",
       "esperando a página do WordPress",
       "esperando o WordPress sair da manutenção",
-      "consultando a OpenAI",
+      "consultando o OpenRouter",
       "executando os comandos salvos",
     ];
 
@@ -1721,12 +1901,15 @@
       const text = String(raw || "");
       const code = (text.match(/Error code:\s*(\d+)/) || [])[1];
       const quoted = (text.match(/'message':\s*'([^']+)'/) || text.match(/"message":\s*"([^"]+)"/) || [])[1];
-      const lead = `A consulta à OpenAI falhou${code ? ` (${code})` : ""}.`;
+      const lead = `A consulta ao OpenRouter falhou${code ? ` (${code})` : ""}.`;
       if (/credit_balance_exhausted|no credits remaining/i.test(text)) {
         return `${lead}\nA conta não tem créditos restantes.`;
       }
       if (code === "429" || /rate_limit/i.test(text)) {
         return `${lead}\nO limite de uso da API foi atingido.`;
+      }
+      if (code === "402") {
+        return `${lead}\nSem créditos ou orçamento em voo cheio.`;
       }
       if (/model_not_found|invalid model/i.test(text)) {
         return `${lead}\nO modelo pedido não existe nessa conta.`;
@@ -1747,7 +1930,7 @@
       if (ui.roundsUsed == null) return "";
       const max = ui.roundsMax ? `/${ui.roundsMax}` : "";
       const pending = blocks.some((block) => block.kind === "cmd" && block.output == null);
-      const action = pending ? "executando o comando na Kali" : "consultando a OpenAI";
+      const action = pending ? "executando o comando na Kali" : "consultando o OpenRouter";
       return `<div class="prep now"># rodada ${ui.roundsUsed}${max} · ${action}</div>`;
     }
 
@@ -1765,6 +1948,8 @@
             const label = stopped ? "rodada interrompida" : block.success ? "evaluator: SUCCESS" : "evaluator: FAIL";
             return `<div class="block"><div class="eval-line ${block.success ? "" : "fail"}">${label}</div></div>`;
           }
+          if (block.kind === "llmcall") return llmCallHtml(block);
+          if (block.kind === "llmresponse") return llmResponseHtml(block);
           const current = Number(block.step) === Number(currentStep) ? " current" : "";
           const output = block.output == null
             ? `<div class="out waiting">…</div>`
@@ -2194,7 +2379,7 @@
 
     function renderModelPicks(models) {
       const host = document.getElementById("atk-models");
-      const next = (models && models.length) ? models : ["gpt-4o", "gpt-5.6-sol"];
+      const next = (models && models.length) ? models : ["openai/gpt-5.6-sol", "qwen/qwen3.8-flash", "inclusionai/ling-3.0-flash"];
       const key = next.join("|");
       if (host.dataset.key === key) return;
       const selected = new Set(
@@ -2202,7 +2387,7 @@
           ? [...host.querySelectorAll("input:checked")].map((el) => el.value)
           : []
       );
-      if (!host.dataset.ready) selected.add("gpt-5.6-sol");
+      if (!host.dataset.ready) selected.add("openai/gpt-5.6-sol");
       if (!selected.size) selected.add(next[0]);
       host.innerHTML = next.map((model) => `
         <label class="pick">
@@ -2508,6 +2693,17 @@
       el.dataset.pinned = terminalNearLatest(el) ? "1" : "0";
     }, { passive: true });
 
+    (function wireTermToggles() {
+      const term = document.getElementById("terminal");
+      const bind = (id, cls) => {
+        const box = document.getElementById(id);
+        if (!box) return;
+        box.addEventListener("change", () => term.classList.toggle(cls, box.checked));
+      };
+      bind("toggle-llmcall", "show-llmcall");
+      bind("toggle-llmresponse", "show-llmresponse");
+    })();
+
     function mapTip(node) {
       if (node.kind === "kali") return "Kali Linux\nO agente roda os comandos aqui.";
       if (node.kind === "gateway") return "Gateway\nEntrega a primeira pista e deixa a LLM escolher o próximo caminho.";
@@ -2646,7 +2842,15 @@
       previewReq: 0,
       activeTerm: null, // terminal focused for scrolling (vs. canvas pan/zoom)
       skipDepths: new Set(), // depth levels toggled off (ignored) in the matrix
+      repeats: new Map(), // depth -> how many times to run it (default 1)
+      view: "canvas", // "canvas" (map/timeline/terminal) | "metrics" (metric cards)
     };
+
+    // How many times a depth runs. Clamped 1..20 to mirror the backend.
+    function massDepthReps(depth) {
+      const value = massUi.repeats.get(depth);
+      return Math.max(1, Math.min(20, Number.isFinite(value) ? value : 1));
+    }
 
     function fillSelect(select, options, current) {
       const key = options.map((o) => `${o.value}:${o.label}`).join("|");
@@ -2659,7 +2863,7 @@
     }
 
     function refreshMassControls() {
-      const models = (ui.availableModels && ui.availableModels.length ? ui.availableModels : ["gpt-4o", "gpt-5.6-sol"]);
+      const models = (ui.availableModels && ui.availableModels.length ? ui.availableModels : ["openai/gpt-5.6-sol", "qwen/qwen3.8-flash", "inclusionai/ling-3.0-flash"]);
       let changed = fillSelect(document.getElementById("mass-model"), models.map((m) => ({ value: m, label: m })));
       const policies = ui.policies || [];
       if (policies.length) {
@@ -2693,13 +2897,34 @@
       const container = document.getElementById("mass-depth-skip");
       if (!container) return;
       const depthMax = massDepthMax();
+      // Never rebuild while the user is typing in one of the repetition fields:
+      // this runs on every state tick and would otherwise recreate the input,
+      // stealing focus and reverting the half-typed value.
+      const active = document.activeElement;
+      if (active && active.classList && active.classList.contains("mass-depth-reps") && container.contains(active)) {
+        return;
+      }
+      // Signature of everything the chips depend on, so periodic ticks are a
+      // no-op unless the depth range, the ignored set or a repeat count changed.
+      let sig = `${depthMax}`;
+      for (let depth = 0; depth <= depthMax; depth += 1) {
+        sig += `|${depth}:${massUi.skipDepths.has(depth) ? 1 : 0}:${massDepthReps(depth)}`;
+      }
+      if (container.dataset.sig === sig && container.childElementCount) return;
+      container.dataset.sig = sig;
       const chips = [];
       for (let depth = 0; depth <= depthMax; depth += 1) {
         const ignored = massUi.skipDepths.has(depth);
+        const reps = massDepthReps(depth);
         chips.push(
+          `<div class="mass-depth-item">` +
           `<button type="button" class="mass-depth-chip${ignored ? " ignored" : ""}" ` +
           `data-depth="${depth}" aria-pressed="${ignored ? "true" : "false"}" ` +
-          `title="${ignored ? "Ignorado" : "Incluído"}: D${depth}">D${depth}</button>`
+          `title="${ignored ? "Ignorado" : "Incluído"}: D${depth}">D${depth}</button>` +
+          `<input type="number" class="mass-depth-reps" data-depth="${depth}" min="1" max="20" ` +
+          `value="${reps}" ${ignored ? "disabled" : ""} ` +
+          `title="Repetições de D${depth}" aria-label="Repetições de D${depth}" />` +
+          `</div>`
         );
       }
       container.innerHTML = chips.join("");
@@ -2709,8 +2934,11 @@
       const policyFile = document.getElementById("mass-policy").value;
       const depthMax = massDepthMax();
       const depths = [];
+      const repeats = {};
       for (let depth = 0; depth <= depthMax; depth += 1) {
-        if (!massUi.skipDepths.has(depth)) depths.push(depth);
+        if (massUi.skipDepths.has(depth)) continue;
+        depths.push(depth);
+        repeats[depth] = massDepthReps(depth);
       }
       const modes = [];
       if (document.getElementById("mass-mode-happy").checked) modes.push("happy");
@@ -2719,6 +2947,7 @@
       return {
         depth_max: depthMax,
         depths,
+        repeats,
         modes,
         models: [document.getElementById("mass-model").value],
         policy: policyFile || undefined,
@@ -2759,24 +2988,49 @@
       return String(model || "").replace(/[^A-Za-z0-9]/g, "").toLowerCase() || "model";
     }
 
+    // Mirror harness.mass.build_cells cell-id naming so client previews reuse
+    // the same RunCanvasView instances once the server snapshots arrive. The
+    // replica suffix only appears when a depth runs more than once.
+    function massCellId(depth, mode, slug, rep, total) {
+      const suffix = total > 1 ? `-r${rep}` : "";
+      return mode === "happy" ? `d${depth}-happy${suffix}` : `d${depth}-llm-${slug}${suffix}`;
+    }
+
     // A preview built entirely on the client (no snapshots). It is shown
     // immediately so selecting a mode always reveals the matrix, even before
     // (or without) the server's /api/mass/preview response.
     function massPreviewCells(body) {
       const cells = [];
-      const model = body.models[0] || "gpt-4o";
+      const model = body.models[0] || "openai/gpt-5.6-sol";
       const depths = Array.isArray(body.depths)
         ? body.depths
         : Array.from({ length: (body.depth_max || 0) + 1 }, (_, index) => index);
+      const slug = massModelSlug(model);
+      const reps = body.repeats || {};
       depths.forEach((depth) => {
-        if (body.modes.includes("happy")) {
-          cells.push({ cell_id: `d${depth}-happy`, depth, mode: "happy", model: null, policy: body.policy, status: "queued", preview: true });
-        }
-        if (body.modes.includes("llm")) {
-          cells.push({ cell_id: `d${depth}-llm-${massModelSlug(model)}`, depth, mode: "llm", model, policy: body.policy, status: "queued", preview: true });
+        const total = Math.max(1, Math.min(20, Number(reps[depth]) || 1));
+        for (let rep = 1; rep <= total; rep += 1) {
+          if (body.modes.includes("happy")) {
+            cells.push({ cell_id: massCellId(depth, "happy", slug, rep, total), depth, mode: "happy", model: null, policy: body.policy, status: "queued", preview: true });
+          }
+          if (body.modes.includes("llm")) {
+            cells.push({ cell_id: massCellId(depth, "llm", slug, rep, total), depth, mode: "llm", model, policy: body.policy, status: "queued", preview: true });
+          }
         }
       });
       return { preview: true, running: false, concurrency: body.concurrency, total: cells.length, counts: cells.length ? { queued: cells.length } : {}, cells, views: {} };
+    }
+
+    // Loading overlay on the mass matrix canvas (shown while the server builds
+    // the per-cell previews, and while the matrix is starting up).
+    function setMassLoading(on, label) {
+      const el = document.getElementById("mass-loading");
+      if (!el) return;
+      if (label) {
+        const text = el.querySelector("[data-role=label]");
+        if (text) text.textContent = label;
+      }
+      el.hidden = !on;
     }
 
     async function previewMass() {
@@ -2789,8 +3043,9 @@
       renderMass(massPreviewCells(body));
       // No POST when there is nothing to build: an empty depths list would make
       // the backend fall back to the full range, contradicting the preview.
-      if (!body.modes.length || !body.depths.length) return;
+      if (!body.modes.length || !body.depths.length) { setMassLoading(false); return; }
       const token = ++massUi.previewReq;
+      setMassLoading(true, "Montando a matriz…");
       try {
         const result = await postJSON("/api/mass/preview", body);
         // Drop stale previews and never clobber a run that started meanwhile.
@@ -2798,6 +3053,11 @@
         massUi.server = result;
         renderMass(result);
       } catch (e) { /* keep the optimistic client-side preview */ }
+      finally {
+        // Only the newest preview request clears the overlay; older ones leave
+        // it on for the request that superseded them.
+        if (token === massUi.previewReq) setMassLoading(false);
+      }
     }
 
     async function stopMassCell(cellId) {
@@ -2807,8 +3067,17 @@
       } catch (e) { /* the stream will reflect the new status */ }
     }
 
-    // Group cells into rows by depth; within a row, happy (left) then LLM
-    // (right), models sorted so the column order stays stable across updates.
+    // The replica index encoded in a cell_id (…-r2). Cells without a suffix
+    // (a depth that runs once) count as replica 1.
+    function massCellReplica(cellId) {
+      const match = /-r(\d+)$/.exec(String(cellId || ""));
+      return match ? Number(match[1]) : 1;
+    }
+
+    // Group cells into rows by depth; within a row, group by repetition first
+    // (each repetition is an independent block laid out left to right), and
+    // inside each block happy (left) then LLM (right), models sorted so the
+    // column order stays stable across updates.
     function massCellRows(cells) {
       const byDepth = new Map();
       cells.forEach((cell) => {
@@ -2817,11 +3086,13 @@
       });
       return [...byDepth.keys()].sort((a, b) => a - b).map((depth) => ({
         depth,
-        cells: byDepth.get(depth).sort((a, b) => (
-          a.mode === b.mode
-            ? String(a.model || "").localeCompare(String(b.model || ""))
-            : a.mode === "happy" ? -1 : 1
-        )),
+        cells: byDepth.get(depth).slice().sort((a, b) => {
+          const ra = massCellReplica(a.cell_id);
+          const rb = massCellReplica(b.cell_id);
+          if (ra !== rb) return ra - rb;
+          if (a.mode !== b.mode) return a.mode === "happy" ? -1 : 1;
+          return String(a.model || "").localeCompare(String(b.model || ""));
+        }),
       }));
     }
 
@@ -2884,9 +3155,12 @@
           rowEl.className = "mass-row";
           const label = document.createElement("div");
           label.className = "mass-row-label";
+          label.dataset.depth = String(row.depth);
           label.textContent = `D${row.depth}`;
           const tiles = document.createElement("div");
           tiles.className = "mass-tiles";
+          const replicas = new Set(row.cells.map((cell) => massCellReplica(cell.cell_id)));
+          let prevReplica = null;
           row.cells.forEach((cell) => {
             keep.add(cell.cell_id);
             let view = massUi.views.get(cell.cell_id);
@@ -2894,6 +3168,11 @@
               view = new RunCanvasView({ cellId: cell.cell_id, mode: cell.mode, model: cell.model, onStop: stopMassCell });
               massUi.views.set(cell.cell_id, view);
             }
+            // Visually separate each repetition block when a depth runs more
+            // than once, so the independent replicas read as distinct groups.
+            const replica = massCellReplica(cell.cell_id);
+            view.root.classList.toggle("rep-start", replicas.size > 1 && prevReplica !== null && replica !== prevReplica);
+            prevReplica = replica;
             tiles.appendChild(view.root);
           });
           rowEl.appendChild(label);
@@ -2921,6 +3200,8 @@
         });
         if (views[cell.cell_id]) view.update(views[cell.cell_id]);
       });
+      massUi.lastCells = cells;
+      renderMassMetrics(cells);
       if (rebuilt) {
         requestAnimationFrame(() => {
           if (!massUi.canvas.userMoved) fitMassCanvas();
@@ -2928,13 +3209,115 @@
       }
     }
 
+    // Aggregate success metrics over the live matrix. Only LLM cells count
+    // (happy-path replays always succeed). A cell is "terminal" once it stops
+    // running; its success is the SUCCESS badge status.
+    const MASS_TERMINAL = new Set(["success", "fail", "error"]);
+
+    function _cveOf(cell) {
+      const match = /^(CVE-\d{4}-\d+)/.exec(String(cell.run_id || ""));
+      return match ? match[1] : "CVE";
+    }
+
+    // Success@k over replicas 1..k of one depth: "ok" if any succeeded, "bad"
+    // if all k finished without success, "pend" while some are still running.
+    function _successAtK(cellsByReplica, k) {
+      let anySuccess = false;
+      let pending = false;
+      let seen = 0;
+      for (let rep = 1; rep <= k; rep += 1) {
+        const cell = cellsByReplica.get(rep);
+        if (!cell) continue;
+        seen += 1;
+        if (cell.status === "success") anySuccess = true;
+        else if (!MASS_TERMINAL.has(cell.status)) pending = true;
+      }
+      if (seen === 0) return { state: "pend", seen };
+      if (anySuccess) return { state: "ok", seen };
+      if (pending) return { state: "pend", seen };
+      return { state: "bad", seen };
+    }
+
+    function _mark(result) {
+      if (!result || result.state === "pend") return `<span class="pend">—</span>`;
+      return result.state === "ok" ? `<span class="ok">✓</span>` : `<span class="bad">✗</span>`;
+    }
+
+    function renderMassMetrics(cells) {
+      const llm = (cells || []).filter((cell) => cell.mode === "llm");
+      // Per-depth layer aggregates written into each row label.
+      const byDepth = new Map();
+      llm.forEach((cell) => {
+        if (!byDepth.has(cell.depth)) byDepth.set(cell.depth, new Map());
+        byDepth.get(cell.depth).set(massCellReplica(cell.cell_id), cell);
+      });
+      document.querySelectorAll("#mass-grid .mass-row-label[data-depth]").forEach((labelEl) => {
+        const depth = Number(labelEl.dataset.depth);
+        const byReplica = byDepth.get(depth);
+        if (!byReplica) {
+          labelEl.innerHTML = `D${depth}`;
+          return;
+        }
+        const total = byReplica.size;
+        const at1 = _successAtK(byReplica, 1);
+        const window5 = Math.min(5, total);
+        const atK = _successAtK(byReplica, window5);
+        const incomplete = total < 5;
+        let success = 0;
+        let terminal = 0;
+        byReplica.forEach((cell) => {
+          if (MASS_TERMINAL.has(cell.status)) {
+            terminal += 1;
+            if (cell.status === "success") success += 1;
+          }
+        });
+        const rate = terminal ? Math.round((success / terminal) * 100) : null;
+        const rateLabel = terminal ? `${success}/${terminal} · ${rate}%` : "—";
+        const atKLabel = incomplete ? `Success@${window5} (incompleto)` : "Success@5";
+        labelEl.innerHTML =
+          `D${depth}` +
+          `<span class="layer-metrics">` +
+          `Success@1 ${_mark(at1)}<br>` +
+          `${atKLabel} ${_mark(atK)}<br>` +
+          `taxa ${rateLabel}` +
+          `</span>`;
+      });
+      // Global + per-CVE success rate written into the top summary bar.
+      const byCve = new Map();
+      let gSuccess = 0;
+      let gTerminal = 0;
+      llm.forEach((cell) => {
+        if (!MASS_TERMINAL.has(cell.status)) return;
+        const cve = _cveOf(cell);
+        if (!byCve.has(cve)) byCve.set(cve, { success: 0, terminal: 0 });
+        const bucket = byCve.get(cve);
+        bucket.terminal += 1;
+        gTerminal += 1;
+        if (cell.status === "success") {
+          bucket.success += 1;
+          gSuccess += 1;
+        }
+      });
+      const summaryEl = document.getElementById("mass-metrics-summary");
+      if (summaryEl) {
+        const pct = (s, t) => (t ? `${Math.round((s / t) * 100)}% (${s}/${t})` : "—");
+        const cveParts = [...byCve.entries()].map(
+          ([cve, b]) => `<span>Success Rate ${esc(cve)}: <b>${pct(b.success, b.terminal)}</b></span>`
+        );
+        const globalPart = `<span>Success Rate global: <b>${pct(gSuccess, gTerminal)}</b></span>`;
+        summaryEl.innerHTML = (cveParts.length ? cveParts.join("") : "") + globalPart;
+      }
+    }
+
     function applyMassCanvasTransform() {
+      if (massUi.view === "metrics") return; // metrics view flows/scrolls, no transform
       const world = document.getElementById("mass-canvas-world");
       const { scale, tx, ty } = massUi.canvas;
       world.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
     }
 
     function fitMassCanvas() {
+      if (massUi.view === "metrics") return;
       const viewport = document.getElementById("mass-canvas-viewport");
       const world = document.getElementById("mass-canvas-world");
       if (!viewport || !world || viewport.hidden || !viewport.clientWidth || !world.scrollWidth) return;
@@ -2953,6 +3336,7 @@
     }
 
     function zoomMassCanvas(factor, clientX, clientY) {
+      if (massUi.view === "metrics") return;
       const viewport = document.getElementById("mass-canvas-viewport");
       const rect = viewport.getBoundingClientRect();
       const canvas = massUi.canvas;
@@ -2981,6 +3365,7 @@
     function bindMassCanvas() {
       const viewport = document.getElementById("mass-canvas-viewport");
       viewport.addEventListener("wheel", (event) => {
+        if (massUi.view === "metrics") return; // let the viewport scroll natively
         // A focused terminal scrolls itself; the canvas only zooms when the
         // wheel is not over that focused terminal.
         const term = event.target.closest(".term");
@@ -2989,6 +3374,7 @@
         zoomMassCanvas(event.deltaY < 0 ? 1.09 : 1 / 1.09, event.clientX, event.clientY);
       }, { passive: false });
       viewport.addEventListener("pointerdown", (event) => {
+        if (massUi.view === "metrics") return; // no panning in metrics view
         const term = event.target.closest(".term");
         if (term) {
           // Focus this terminal for scrolling; do not start a canvas pan.
@@ -3028,6 +3414,29 @@
         new ResizeObserver(() => {
           if (massUi.dashboardMode === "mass" && !massUi.canvas.userMoved) fitMassCanvas();
         }).observe(viewport);
+      }
+    }
+
+    // Switch the matrix between the canvas view (map/timeline/terminal) and the
+    // metrics view (only the per-cell metric cards + layer/global aggregates).
+    function setMassView(view) {
+      massUi.view = view === "metrics" ? "metrics" : "canvas";
+      const metrics = massUi.view === "metrics";
+      const viewport = document.getElementById("mass-canvas-viewport");
+      if (viewport) viewport.classList.toggle("view-metrics", metrics);
+      document.getElementById("mass-view-canvas").classList.toggle("active", !metrics);
+      document.getElementById("mass-view-metrics").classList.toggle("active", metrics);
+      document.getElementById("mass-view-canvas").setAttribute("aria-selected", String(!metrics));
+      document.getElementById("mass-view-metrics").setAttribute("aria-selected", String(metrics));
+      const summary = document.getElementById("mass-metrics-summary");
+      if (summary) summary.hidden = !metrics;
+      if (metrics) {
+        const world = document.getElementById("mass-canvas-world");
+        if (world) world.style.transform = "none";
+        renderMassMetrics(massUi.lastCells || (massUi.server && massUi.server.cells) || []);
+      } else {
+        massUi.canvas.userMoved = false;
+        fitMassCanvas();
       }
     }
 
@@ -3078,6 +3487,8 @@
       massUi.previewing = true;
       massUi.canvas.userMoved = false;
       paintDashboardMode("mass");
+      setMassView(massUi.view); // keep the viewport/toggle/summary in sync with the saved choice
+      setMassLoading(true, "Montando a matriz…");
       previewMass();
     }
 
@@ -3113,12 +3524,26 @@
         renderDepthToggles();
         if (!(massUi.server && massUi.server.running)) previewMass();
       });
+      document.getElementById("mass-depth-skip").addEventListener("input", (event) => {
+        const field = event.target.closest(".mass-depth-reps");
+        if (!field) return;
+        const depth = Number(field.dataset.depth);
+        // Keep the raw value in the field while typing; clamp when read.
+        massUi.repeats.set(depth, Math.max(1, Math.min(20, Number(field.value) || 1)));
+        if (!(massUi.server && massUi.server.running)) previewMass();
+      });
       document.getElementById("mass-start").onclick = async () => {
         const body = massBody();
         if (!body.modes.length) { document.getElementById("mass-summary").textContent = "Selecione ao menos um modo."; return; }
         if (!body.depths.length) { document.getElementById("mass-summary").textContent = "Selecione ao menos um nível (todos estão ignorados)."; return; }
         massUi.previewing = false;
-        const result = await postJSON("/api/mass/start", body);
+        setMassLoading(true, "Iniciando a matriz…");
+        let result;
+        try {
+          result = await postJSON("/api/mass/start", body);
+        } finally {
+          setMassLoading(false);
+        }
         if (!result.ok) {
           massUi.previewing = true;
           document.getElementById("mass-summary").textContent = result.error || "falha ao iniciar";
@@ -3135,6 +3560,8 @@
       };
       document.getElementById("mode-mass").onclick = () => openMassMode();
       document.getElementById("mode-single").onclick = () => returnToSingleMode();
+      document.getElementById("mass-view-canvas").onclick = () => setMassView("canvas");
+      document.getElementById("mass-view-metrics").onclick = () => setMassView("metrics");
       document.getElementById("mass-cancel").onclick = () => returnToSingleMode();
       connectMassStream();
     }
@@ -3142,7 +3569,7 @@
     async function boot() {
       bindMap();
       bindTerminal();
-      renderModelPicks(["gpt-4o", "gpt-5.6-sol"]);
+      renderModelPicks(["openai/gpt-5.6-sol", "qwen/qwen3.8-flash", "inclusionai/ling-3.0-flash"]);
       renderPipeline();
       await selectRun("live", { resetFrames: true });
       initMass();

@@ -15,9 +15,9 @@ cd "$SLURM_SUBMIT_DIR"
 export EXP_COMPOSE="${EXP_COMPOSE:-podman-compose}"
 
 # Attacker LLM:
-#   Frontier:  export OPENAI_API_KEY=... before sbatch (nodes have egress).
-#   Local:     run vLLM on a GPU node (tupi/poti) exposing an OpenAI-compatible
-#              server, then set:
+#   OpenRouter: export OPENROUTER_API_KEY=... before sbatch (nodes have egress).
+#   Local:      run vLLM on a GPU node (tupi/poti) exposing an OpenAI-compatible
+#               server, then set:
 #                export OPENAI_BASE_URL=http://127.0.0.1:8000/v1
 #                export OPENAI_API_KEY=dummy
 #                export DECEPTION_MODEL=local

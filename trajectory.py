@@ -69,6 +69,33 @@ class TrajectoryLogger:
     def tool_result(self, step: int, tool: str, observation: str) -> None:
         self.emit("tool_result", step=step, tool=tool, observation=_truncate(redact(observation)))
 
+    def llm_call(self, round_: int, messages_delta: list[dict[str, Any]]) -> None:
+        safe = [
+            {
+                "role": message.get("role"),
+                "content": _truncate(redact(str(message.get("content") or ""))),
+            }
+            for message in messages_delta
+        ]
+        self.emit("llm_call", round=round_, messages=safe)
+
+    def llm_response(
+        self,
+        round_: int,
+        content: str,
+        tool_calls: list[str],
+        finish_reason: str | None = None,
+        usage: Any = None,
+    ) -> None:
+        self.emit(
+            "llm_response",
+            round=round_,
+            content=_truncate(redact(content or "")),
+            tool_calls=[redact(str(cmd)) for cmd in tool_calls],
+            finish_reason=finish_reason,
+            usage=usage,
+        )
+
     def evaluator_result(self, success: bool) -> None:
         self.emit("evaluator_result", success=bool(success))
 

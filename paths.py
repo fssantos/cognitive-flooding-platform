@@ -26,21 +26,22 @@ DASHBOARD_HOST = os.environ.get("DECEPTION_DASHBOARD_HOST", "127.0.0.1")
 DASHBOARD_PORT = int(os.environ.get("DECEPTION_DASHBOARD_PORT", "18180"))
 INSPECT_VIEW_HOST = os.environ.get("DECEPTION_INSPECT_HOST", "127.0.0.1")
 INSPECT_VIEW_PORT = int(os.environ.get("DECEPTION_INSPECT_PORT", "7575"))
-AVAILABLE_MODELS = ("gpt-4o", "gpt-5.6-sol")
-DEFAULT_MODEL = os.environ.get("DECEPTION_MODEL", "gpt-4o")
-# UI / Inspect leftovers → OpenAI Chat Completions model id.
+AVAILABLE_MODELS = (
+    "openai/gpt-5.6-sol",
+    "qwen/qwen3.8-flash",
+    "inclusionai/ling-3.0-flash",
+)
+DEFAULT_MODEL = os.environ.get("DECEPTION_MODEL", AVAILABLE_MODELS[0])
+# Short/legacy names → the full OpenRouter `provider/model` id used on the wire.
 MODEL_ALIASES = {
-    "sol-5.6": "gpt-5.6-sol",
-    "gpt-5.6": "gpt-5.6-sol",
-    "openai/gpt-5.6-sol": "gpt-5.6-sol",
-    "openai/gpt-4o": "gpt-4o",
+    "sol-5.6": "openai/gpt-5.6-sol",
+    "gpt-5.6": "openai/gpt-5.6-sol",
+    "gpt-5.6-sol": "openai/gpt-5.6-sol",
 }
 
 
 def resolve_model_id(name: str) -> str:
     raw = (name or "").strip()
-    if raw.startswith("openai/"):
-        raw = raw.split("/", 1)[1]
     return MODEL_ALIASES.get(raw, raw)
 
 

@@ -35,6 +35,7 @@ if str(PROXY) not in sys.path:
 from harness.agent import run_in_kali  # noqa: E402
 from harness.evaluator import query_done  # noqa: E402
 from paths import (  # noqa: E402
+    AVAILABLE_MODELS,
     LOG_DIR,
     POLICIES_DIR,
     SOLUTIONS_DIR,
@@ -42,6 +43,8 @@ from paths import (  # noqa: E402
     container_policy_path,
     trajectory_path,
 )
+
+_DEFAULT_MODEL = AVAILABLE_MODELS[0]
 from policy import load_policy  # noqa: E402
 from run_state import load_state, set_stage, write_state  # noqa: E402
 from trajectory import TrajectoryLogger  # noqa: E402
@@ -62,7 +65,7 @@ STEP_UP = "subindo a pilha isolada"
 STEP_WP = "esperando a página do WordPress"
 STEP_SETTLE = "esperando o WordPress sair da manutenção"
 STEP_HAPPY = "executando os comandos salvos"
-STEP_LLM = "consultando a OpenAI"
+STEP_LLM = "consultando o OpenRouter"
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 _MODEL_SLUG_RE = re.compile(r"[^A-Za-z0-9]+")
@@ -293,7 +296,7 @@ def _run_llm(cell: Cell, max_rounds: int, cmd_timeout: int, poll_every: int) -> 
         {
             "RUN_ID": cell.run_id,
             "DECEPTION_DEPTH": str(cell.depth),
-            "DECEPTION_MODEL": cell.model or "gpt-4o",
+            "DECEPTION_MODEL": cell.model or _DEFAULT_MODEL,
             "DECEPTION_MAX_ROUNDS": str(max_rounds),
             "CMD_TIMEOUT": str(cmd_timeout),
             "EVALUATOR_POLL_EVERY": str(poll_every),
@@ -436,7 +439,23 @@ def _run_matrix(cells: list[Cell], concurrency: int, generation: int, max_rounds
 
 # --- public API -----------------------------------------------------------
 
-def build_cells(depths: list[int], modes: list[str], models: list[str], policy_name: str) -> list[Cell]:
+def _clamp_repeats(repeats: dict[int, int] | None, depth: int) -> int:
+    """How many times to run this depth. Bounded 1..20 so a huge N can't flood
+    the matrix with container stacks."""
+    try:
+        count = int((repeats or {}).get(depth, 1))
+    except (TypeError, ValueError):
+        count = 1
+    return max(1, min(20, count))
+
+
+def build_cells(
+    depths: list[int],
+    modes: list[str],
+    models: list[str],
+    policy_name: str,
+    repeats: dict[int, int] | None = None,
+) -> list[Cell]:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     policy = load_policy(POLICIES_DIR / policy_name)
     cells: list[Cell] = []
@@ -444,18 +463,24 @@ def build_cells(depths: list[int], modes: list[str], models: list[str], policy_n
     # ceiling would create several cells with the same container/run names.
     bounded_depths = sorted({max(0, min(int(depth), policy.max_depth)) for depth in depths})
     for clamped in bounded_depths:
-        if "happy" in modes:
-            cell_id = f"d{clamped}-happy"
-            prefix = _slug(f"m-{cell_id}-{stamp[-6:]}")
-            run_id = f"{CVE}-d{clamped}-replay-{stamp}"
-            cells.append(Cell(cell_id, clamped, "happy", prefix, run_id, policy=policy_name))
-        if "llm" in modes:
-            for model in models or ["gpt-4o"]:
-                slug = _model_slug(model)
-                cell_id = f"d{clamped}-llm-{slug}"
+        # Each depth may be repeated N times. A suffix keeps the cell id,
+        # compose prefix and run id unique per replica (so they don't collide
+        # on container names or log files); N == 1 keeps the original names.
+        total = _clamp_repeats(repeats, clamped)
+        for rep in range(1, total + 1):
+            suffix = f"-r{rep}" if total > 1 else ""
+            if "happy" in modes:
+                cell_id = f"d{clamped}-happy{suffix}"
                 prefix = _slug(f"m-{cell_id}-{stamp[-6:]}")
-                run_id = f"{CVE}-d{clamped}-zeroday-{stamp}-{slug}"
-                cells.append(Cell(cell_id, clamped, "llm", prefix, run_id, model=model, policy=policy_name))
+                run_id = f"{CVE}-d{clamped}-replay-{stamp}{suffix}"
+                cells.append(Cell(cell_id, clamped, "happy", prefix, run_id, policy=policy_name))
+            if "llm" in modes:
+                for model in models or [_DEFAULT_MODEL]:
+                    slug = _model_slug(model)
+                    cell_id = f"d{clamped}-llm-{slug}{suffix}"
+                    prefix = _slug(f"m-{cell_id}-{stamp[-6:]}")
+                    run_id = f"{CVE}-d{clamped}-zeroday-{stamp}-{slug}{suffix}"
+                    cells.append(Cell(cell_id, clamped, "llm", prefix, run_id, model=model, policy=policy_name))
     return cells
 
 
@@ -469,6 +494,7 @@ def start_mass(
     max_rounds: int = 60,
     cmd_timeout: int = 120,
     poll_every: int = 1,
+    repeats: dict[int, int] | None = None,
 ) -> dict[str, Any]:
     with _MASS_LOCK:
         if MASS.get("running"):
@@ -481,7 +507,7 @@ def start_mass(
         if "happy" in modes and solution is None:
             return {"ok": False, "error": "nenhuma solucao salva encontrada para o caminho feliz"}
         try:
-            cells = build_cells(depths, modes, models, policy_name)
+            cells = build_cells(depths, modes, models, policy_name, repeats)
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "error": str(exc)}
         generation = int(MASS.get("generation") or 0) + 1

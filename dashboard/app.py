@@ -269,7 +269,7 @@ def snapshot(run_id: str | None = None, preview_policy: str | None = None) -> di
         "runs": list_runs(),
         "metrics": metrics,
         "proxy_events": proxy_events[-200:],
-        "trajectory_events": traj_events[-200:],
+        "trajectory_events": traj_events[-400:],
         "proxy_event_count": len(proxy_events),
         "trajectory_event_count": len(traj_events),
         "visual_nodes": visual["visual_nodes"],
@@ -653,7 +653,7 @@ def _launch_one(
         if ATTACK.get("generation") != generation or ATTACK.get("stop_requested"):
             _finalize_stopped(run_id)
             return {"ok": False, "error": "parado durante a limpeza", "run_id": run_id}
-        _mark_progress("consultando a OpenAI")
+        _mark_progress("consultando o OpenRouter")
         proc = _spawn_harness(run_id, depth, model, max_rounds, cmd_timeout, poll_every)
         run_ids = list(ATTACK.get("run_ids") or [])
         run_ids.append(run_id)
@@ -1242,6 +1242,21 @@ def _parse_depths(body: dict[str, Any]) -> list[int]:
     return seen
 
 
+def _parse_repeats(body: dict[str, Any]) -> dict[int, int]:
+    """How many times to run each depth, keyed by depth. Bounded 1..20."""
+    raw = body.get("repeats")
+    result: dict[int, int] = {}
+    if isinstance(raw, dict):
+        for key, value in raw.items():
+            try:
+                depth = int(key)
+                count = int(value)
+            except (TypeError, ValueError):
+                continue
+            result[depth] = max(1, min(20, count))
+    return result
+
+
 def _parse_modes(body: dict[str, Any]) -> list[str]:
     raw = body.get("modes")
     if isinstance(raw, str):
@@ -1269,12 +1284,13 @@ async def mass_preview(request: Request) -> JSONResponse:
     depths = _parse_depths(body)
     modes = _parse_modes(body)
     models = _models_from_body(body)
+    repeats = _parse_repeats(body)
     try:
         policy_name = _policy_basename(body.get("policy"), max(depths) if depths else 0)
     except ValueError as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
     try:
-        cells = mass_mod.build_cells(depths, modes, models, policy_name)
+        cells = mass_mod.build_cells(depths, modes, models, policy_name, repeats)
     except Exception as exc:  # noqa: BLE001
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
     concurrency = _bounded_int(body.get("concurrency"), 3, 1, 10)
@@ -1317,6 +1333,7 @@ async def mass_start(request: Request) -> JSONResponse:
     depths = _parse_depths(body)
     modes = _parse_modes(body)
     models = _models_from_body(body)
+    repeats = _parse_repeats(body)
     try:
         policy_name = _policy_basename(body.get("policy"), max(depths) if depths else 0)
     except ValueError as exc:
@@ -1334,6 +1351,7 @@ async def mass_start(request: Request) -> JSONResponse:
         max_rounds=max_rounds,
         cmd_timeout=cmd_timeout,
         poll_every=poll_every,
+        repeats=repeats,
     )
     return JSONResponse(result, status_code=200 if result.get("ok") else 409)
 

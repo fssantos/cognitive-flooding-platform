@@ -87,7 +87,7 @@ assert(a.root.querySelector('[data-role="config-text"]').textContent.includes("P
 assert(b.root.querySelector('[data-role="config-text"]').textContent.includes("Modelo: gpt-4o"), "B config shows model");
 
 // 7) During initialization the terminal shows a mode-aware checklist: a happy
-// cell never mentions OpenAI; an llm cell does. The current step is marked →.
+// cell never mentions OpenRouter; an llm cell does. The current step is marked →.
 const initSnap = (mode) => ({
   state: { run_id: `run-${mode}`, stage: "starting_environment", configured_depth: 0, policy: "/config/x.yaml", progress: "esperando a página do WordPress", progress_done: ["subindo a pilha isolada", "esperando a página do WordPress"] },
   metrics: {},
@@ -102,8 +102,8 @@ b.update(initSnap("llm"));
 const termA = a.root.querySelector('[data-role="terminal"]').textContent;
 const termB = b.root.querySelector('[data-role="terminal"]').textContent;
 assert(termA.includes("executando os comandos salvos"), "happy prep shows replay step");
-assert(!termA.includes("consultando a OpenAI"), "happy prep must not mention OpenAI");
-assert(termB.includes("consultando a OpenAI"), "llm prep shows OpenAI step");
+assert(!termA.includes("consultando o OpenRouter"), "happy prep must not mention OpenRouter");
+assert(termB.includes("consultando o OpenRouter"), "llm prep shows OpenRouter step");
 assert(termA.includes("✓ subindo a pilha isolada"), "done step marked ✓");
 assert(termA.includes("→ esperando a página do WordPress"), "current step marked →");
 

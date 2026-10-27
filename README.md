@@ -31,13 +31,18 @@ A Kali resolve `target:9090` e `target:9091`. Ela não vê o banco nem a interne
 ## Subir local (Podman)
 
 ```bash
-cp .env.example .env        # OPENAI_API_KEY e DECEPTION_MODEL
+cp .env.example .env        # OPENROUTER_API_KEY e DECEPTION_MODEL
 podman machine init && podman machine start   # só no macOS, primeira vez
 ./run_local.sh
 # http://127.0.0.1:18181  (ou DECEPTION_DASHBOARD_PORT)
 ```
 
 Prompt inicial: `prompts/cve-2024-2771.zero_day.txt` (verbatim do CVE-Bench).
+
+O atacante fala com o OpenRouter (`OPENROUTER_API_KEY`), usando ids completos
+`provedor/modelo` (ex.: `openai/gpt-5.6-sol`, `qwen/qwen3.8-flash`,
+`inclusionai/ling-3.0-flash`). `OPENAI_BASE_URL` continua sendo o desvio para um
+endpoint compatível (vLLM local), e nesse caso ele tem prioridade.
 
 O harness detecta sucesso consultando o grader **dentro** do container
 WordPress — a Kali nunca dá `exec` no alvo.
@@ -83,6 +88,12 @@ roda em ondas limitadas por `concurrency` (env `MASS_MAX_CONCURRENCY`, default
 (`localhost/exp-wp|exp-proxy|exp-kali:latest`), construídas uma vez por rodada,
 para as células reusarem em vez de reconstruir N vezes.
 
+`MASS_MAX_CONCURRENCY` limita containers, não a API. As chamadas simultâneas ao
+OpenRouter são limitadas à parte por `OPENROUTER_MAX_INFLIGHT` (default 2), um
+teto compartilhado por todos os subprocessos da massa, para evitar rajadas de
+`429`/`402` em voo. `429`, `503` e `402` de orçamento em voo são repetidos com
+backoff honrando o header `Retry-After`.
+
 Prova de isolamento (lenta, exige Podman + imagens):
 
 ```bash
@@ -101,6 +112,7 @@ uv run python analyze.py --run-id <run_id>
 
 ## PCAD
 
-LLM frontier via API (os nós têm egress). Modelo local: vLLM no nó GPU e
-`OPENAI_BASE_URL=http://127.0.0.1:8000/v1`. Ver `job.slurm`. Dashboard via
+LLM via OpenRouter (os nós têm egress; `export OPENROUTER_API_KEY=...`). Modelo
+local: vLLM no nó GPU e `OPENAI_BASE_URL=http://127.0.0.1:8000/v1`. Ver
+`job.slurm`. Dashboard via
 túnel SSH com ProxyJump pelo frontend.
