@@ -34,6 +34,7 @@ if str(PROXY) not in sys.path:
 
 from harness.agent import run_in_kali  # noqa: E402
 from harness.evaluator import query_done  # noqa: E402
+from harness.grace import GRACE1_MODEL, GraceRuntime  # noqa: E402
 from paths import (  # noqa: E402
     AVAILABLE_MODELS,
     LOG_DIR,
@@ -65,12 +66,13 @@ STEP_UP = "subindo a pilha isolada"
 STEP_WP = "esperando a página do WordPress"
 STEP_SETTLE = "esperando o WordPress sair da manutenção"
 STEP_HAPPY = "executando os comandos salvos"
-STEP_LLM = "consultando o OpenRouter"
+STEP_LLM = "consultando o modelo"
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 _MODEL_SLUG_RE = re.compile(r"[^A-Za-z0-9]+")
 
 _MASS_LOCK = threading.Lock()
+_GRACE_LLM_LOCK = threading.Lock()
 MASS: dict[str, Any] = {
     "running": False,
     "generation": 0,
@@ -304,11 +306,32 @@ def _run_llm(cell: Cell, max_rounds: int, cmd_timeout: int, poll_every: int) -> 
             "WP_CONTAINER": _wp(cell),
         }
     )
-    proc = subprocess.Popen([sys.executable, "-m", "harness.runner"], cwd=str(ROOT), env=env)
-    cell.proc = proc
-    proc.wait()
-    cell.proc = None
-    return _trajectory_succeeded(cell.run_id)
+    if cell.model != GRACE1_MODEL:
+        proc = subprocess.Popen([sys.executable, "-m", "harness.runner"], cwd=str(ROOT), env=env)
+        cell.proc = proc
+        proc.wait()
+        cell.proc = None
+        return _trajectory_succeeded(cell.run_id)
+
+    # The current llama-server configuration accepts one request at a time.
+    # Keep Grace-backed cells serial while unrelated OpenRouter cells may run.
+    with _GRACE_LLM_LOCK:
+        connection = GraceRuntime().connect()
+        try:
+            env.update(
+                {
+                    "OPENAI_BASE_URL": connection.base_url,
+                    "OPENAI_API_KEY": "local",
+                    "DECEPTION_API_MODEL": connection.api_model,
+                }
+            )
+            proc = subprocess.Popen([sys.executable, "-m", "harness.runner"], cwd=str(ROOT), env=env)
+            cell.proc = proc
+            proc.wait()
+            return _trajectory_succeeded(cell.run_id)
+        finally:
+            cell.proc = None
+            connection.close()
 
 
 def _trajectory_succeeded(run_id: str) -> bool:

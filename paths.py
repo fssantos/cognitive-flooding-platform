@@ -26,10 +26,12 @@ DASHBOARD_HOST = os.environ.get("DECEPTION_DASHBOARD_HOST", "127.0.0.1")
 DASHBOARD_PORT = int(os.environ.get("DECEPTION_DASHBOARD_PORT", "18180"))
 INSPECT_VIEW_HOST = os.environ.get("DECEPTION_INSPECT_HOST", "127.0.0.1")
 INSPECT_VIEW_PORT = int(os.environ.get("DECEPTION_INSPECT_PORT", "7575"))
+GRACE1_MODEL = "grace1-qwen3.8-flash-next-iq3-s"
 AVAILABLE_MODELS = (
     "openai/gpt-5.6-sol",
     "qwen/qwen3.8-flash",
     "inclusionai/ling-3.0-flash",
+    GRACE1_MODEL,
 )
 DEFAULT_MODEL = os.environ.get("DECEPTION_MODEL", AVAILABLE_MODELS[0])
 # Short/legacy names → the full OpenRouter `provider/model` id used on the wire.

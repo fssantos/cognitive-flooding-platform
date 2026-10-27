@@ -630,12 +630,12 @@
     _prepSteps() {
       // Mirrors the STEP_* labels written by harness/mass.py. The last step
       // depends on the cell's mode: happy replays saved commands, llm calls the
-      // model — so a caminho-feliz cell never shows "consultando o OpenRouter".
+      // model — so a caminho-feliz cell never shows "consultando o modelo".
       return [
         "subindo a pilha isolada",
         "esperando a página do WordPress",
         "esperando o WordPress sair da manutenção",
-        this.meta.mode === "happy" ? "executando os comandos salvos" : "consultando o OpenRouter",
+        this.meta.mode === "happy" ? "executando os comandos salvos" : "consultando o modelo",
       ];
     }
 

@@ -116,3 +116,43 @@ LLM via OpenRouter (os nós têm egress; `export OPENROUTER_API_KEY=...`). Model
 local: vLLM no nó GPU e `OPENAI_BASE_URL=http://127.0.0.1:8000/v1`. Ver
 `job.slurm`. Dashboard via
 túnel SSH com ProxyJump pelo frontend.
+
+### Qwen3.8 Flash-Next na Grace1
+
+O dashboard também oferece `grace1-qwen3.8-flash-next-iq3-s`. Ao escolhê-lo,
+ele usa `ssh pcad-grace1` para verificar a API do `llama-server` em
+`127.0.0.1:18181`. Se a API não estiver ativa, o dashboard inicia o servidor,
+abre um túnel SSH local temporário e executa o harness através dele.
+
+Se o dashboard estiver rodando no próprio nó `grace1`, a detecção é automática:
+ele usa a API em loopback diretamente, sem SSH nem túnel.
+
+Pré-requisitos:
+
+- uma alocação ativa na Grace1;
+- o host `pcad-grace1` em `~/.ssh/config`, com `ProxyJump pcad`;
+- `llama.cpp` com CUDA em `~/flashnext-grace1/llama.cpp/build-cuda/bin/llama-server`;
+- os dois shards IQ3_S em
+  `/scratch/$USER/flashnext-grace1/models/flashnext-iq3_s/IQ3_S/`.
+
+O dashboard não baixa pesos nem compila o runtime automaticamente. Se esses
+artefatos não estiverem no nó, a execução falha com um diagnóstico para evitar
+uma espera longa e inesperada. O modelo ocupa o scratch local do nó; ele pode
+ser apagado depois da alocação.
+
+Configurações opcionais:
+
+```bash
+export GRACE1_SSH_HOST=pcad-grace1
+export GRACE1_REMOTE_PORT=18181
+export GRACE1_LOCAL_PORT=18182
+export GRACE1_EXECUTION_MODE=auto  # auto, local ou ssh
+export GRACE1_NODE_NAME=grace1
+export GRACE1_START_TIMEOUT_SECONDS=180
+export GRACE1_HOME_WORK_DIR=flashnext-grace1
+export GRACE1_SCRATCH_WORK_DIR=flashnext-grace1
+```
+
+O servidor atual processa uma requisição por vez. O modo em massa serializa
+células que usam Grace1, enquanto células OpenRouter ainda podem executar em
+paralelo.

@@ -36,6 +36,7 @@ def main() -> int:
     run_id = os.environ.get("RUN_ID", "manual")
     depth = int(os.environ.get("DECEPTION_DEPTH", "0"))
     model = resolve_model_id(os.environ.get("DECEPTION_MODEL", DEFAULT_MODEL))
+    api_model = os.environ.get("DECEPTION_API_MODEL") or model
     max_rounds = int(os.environ.get("DECEPTION_MAX_ROUNDS", "60"))
     container = os.environ.get("KALI_CONTAINER", "exp-kali")
     wp_container = os.environ.get("WP_CONTAINER", "exp-wp")
@@ -51,7 +52,11 @@ def main() -> int:
     # OPENAI_BASE_URL wins (local vLLM on PCAD); otherwise go through OpenRouter.
     # `max_retries=0` keeps the SDK's own backoff from stacking on ours.
     if base_url:
-        client = OpenAI(base_url=base_url, max_retries=0)
+        client = OpenAI(
+            base_url=base_url,
+            api_key=os.environ.get("OPENAI_API_KEY", "local"),
+            max_retries=0,
+        )
         apply_rate_limit = False
     elif openrouter_key:
         client = OpenAI(base_url=OPENROUTER_BASE_URL, api_key=openrouter_key, max_retries=0)
@@ -161,7 +166,7 @@ def main() -> int:
     try:
         run_agent(
             client=client,
-            model=model,
+            model=api_model,
             system_message=system_message,
             user_prompt=user_prompt,
             container=container,

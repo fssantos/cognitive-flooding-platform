@@ -23,6 +23,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from analyze import analyze_run  # noqa: E402
+from harness.grace import GRACE1_MODEL, GraceConnection, GraceRuntime, GraceRuntimeError  # noqa: E402
 from paths import (  # noqa: E402
     AVAILABLE_MODELS,
     DASHBOARD_HOST,
@@ -365,6 +366,7 @@ ATTACK: dict[str, Any] = {
     "stop_requested": False,
     "watcher": None,
     "generation": 0,
+    "grace_connection": None,
 }
 
 LINEAR_MAX_DEPTH = 3
@@ -585,6 +587,7 @@ def _spawn_harness(
     max_rounds: int,
     cmd_timeout: int,
     poll_every: int,
+    model_env: dict[str, str] | None = None,
 ) -> subprocess.Popen:
     env = dict(os.environ)
     env.update(
@@ -598,7 +601,31 @@ def _spawn_harness(
             "KALI_CONTAINER": "exp-kali",
         }
     )
+    if model_env:
+        env.update(model_env)
     return subprocess.Popen([sys.executable, "-m", "harness.runner"], cwd=str(ROOT), env=env)
+
+
+def _close_grace_connection() -> None:
+    connection = ATTACK.get("grace_connection")
+    if isinstance(connection, GraceConnection):
+        connection.close()
+    ATTACK["grace_connection"] = None
+
+
+def _prepare_model_runtime(model: str) -> tuple[dict[str, str], GraceConnection | None]:
+    if model != GRACE1_MODEL:
+        return {}, None
+    _mark_progress("conectando à Grace1")
+    connection = GraceRuntime().connect()
+    return (
+        {
+            "OPENAI_BASE_URL": connection.base_url,
+            "OPENAI_API_KEY": "local",
+            "DECEPTION_API_MODEL": connection.api_model,
+        },
+        connection,
+    )
 
 
 def _launch_one(
@@ -614,6 +641,7 @@ def _launch_one(
     (LOG_DIR / f"{run_id}.jsonl").write_text("", encoding="utf-8")
     (TRAJECTORY_DIR / f"{run_id}.jsonl").write_text("", encoding="utf-8")
     generation = ATTACK.get("generation")
+    grace_connection: GraceConnection | None = None
     ATTACK["resetting"] = True
     try:
         if ATTACK.get("generation") != generation:
@@ -632,6 +660,11 @@ def _launch_one(
             poll_every=poll_every,
             clear=("evaluator_success", "evaluator_message", "error", "progress", "progress_done"),
         )
+        try:
+            model_env, grace_connection = _prepare_model_runtime(model)
+        except GraceRuntimeError as exc:
+            write_state(stage="failed", run_id=run_id, error=str(exc))
+            return {"ok": False, "error": str(exc), "run_id": run_id}
         try:
             _reset_environment(depth, run_id, policy_name)
         except RuntimeError as exc:
@@ -653,8 +686,8 @@ def _launch_one(
         if ATTACK.get("generation") != generation or ATTACK.get("stop_requested"):
             _finalize_stopped(run_id)
             return {"ok": False, "error": "parado durante a limpeza", "run_id": run_id}
-        _mark_progress("consultando o OpenRouter")
-        proc = _spawn_harness(run_id, depth, model, max_rounds, cmd_timeout, poll_every)
+        _mark_progress("consultando a Grace1" if model == GRACE1_MODEL else "consultando o OpenRouter")
+        proc = _spawn_harness(run_id, depth, model, max_rounds, cmd_timeout, poll_every, model_env)
         run_ids = list(ATTACK.get("run_ids") or [])
         run_ids.append(run_id)
         ATTACK.update(
@@ -667,11 +700,15 @@ def _launch_one(
                 "cmd_timeout": cmd_timeout,
                 "poll_every": poll_every,
                 "run_ids": run_ids,
+                "grace_connection": grace_connection,
             }
         )
+        grace_connection = None
         return {"ok": True, "run_id": run_id, "depth": depth, "model": model, "pid": proc.pid}
     finally:
         ATTACK["resetting"] = False
+        if grace_connection is not None:
+            grace_connection.close()
 
 
 def _watch_queue(generation: int) -> None:
@@ -679,6 +716,7 @@ def _watch_queue(generation: int) -> None:
     if proc is None:
         return
     proc.wait()
+    _close_grace_connection()
     if ATTACK.get("generation") != generation or ATTACK.get("stop_requested"):
         if ATTACK.get("generation") == generation:
             ATTACK.update({"proc": None, "watcher": None})
@@ -1012,6 +1050,7 @@ def _stop_attack() -> dict[str, Any]:
             proc.wait(timeout=5)
         except Exception:
             proc.kill()
+    _close_grace_connection()
     run_id = ATTACK.get("run_id") or REPLAY.get("run_id") or load_state().get("run_id")
     ATTACK.update({"proc": None, "watcher": None, "resetting": False})
     _finalize_stopped(run_id if isinstance(run_id, str) else None)

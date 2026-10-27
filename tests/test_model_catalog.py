@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from paths import AVAILABLE_MODELS, canonical_model, resolve_model_id  # noqa: E402
+from paths import AVAILABLE_MODELS, GRACE1_MODEL, canonical_model, resolve_model_id  # noqa: E402
 
 
 def test_full_ids_pass_through_untouched():
@@ -21,11 +21,12 @@ def test_full_ids_pass_through_untouched():
         assert canonical_model(model) == model
 
 
-def test_catalog_has_the_three_openrouter_ids():
+def test_catalog_has_openrouter_ids_and_grace1():
     assert AVAILABLE_MODELS == (
         "openai/gpt-5.6-sol",
         "qwen/qwen3.8-flash",
         "inclusionai/ling-3.0-flash",
+        GRACE1_MODEL,
     )
 
 
