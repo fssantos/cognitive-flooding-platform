@@ -135,7 +135,7 @@
         this._setIndex(Number(hop.dataset.frame));
       };
       this.el.stop.onclick = () => {
-        if (this.onStop) this.onStop(this.cellId);
+        if (this.onStop) this.onStop(this.cellId, this.el.stop);
       };
       const toggle = (box, cls) => {
         if (!box) return;
@@ -156,6 +156,11 @@
         this.el.badge.className = `mass-badge ${meta.badgeClass || "badge-queued"}`;
       }
       if (meta.stoppable !== undefined) this.el.stop.hidden = !meta.stoppable;
+      if (meta.stopping !== undefined) {
+        this.el.stop.disabled = Boolean(meta.stopping);
+        this.el.stop.textContent = meta.stopping ? "Parando…" : "Parar célula";
+        this.el.stop.setAttribute("aria-busy", String(Boolean(meta.stopping)));
+      }
       this.root.classList.toggle("selected", Boolean(meta.selected));
     }
 

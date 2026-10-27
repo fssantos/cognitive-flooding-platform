@@ -603,6 +603,7 @@
     }
     .mac-stop:hover { background: #f8e4e0; }
     .mac-stop:disabled { opacity: 0.55; cursor: default; }
+    button[aria-busy="true"] { cursor: wait; }
     .term-toggle {
       display: inline-flex;
       align-items: center;
@@ -1458,6 +1459,7 @@
       policies: [],
       clueGraph: null,
       clueView: null,
+      stopping: false,
       map: { tx: 72, ty: 280, scale: 0.92, signature: "", userMoved: false, drag: null, engaged: false, armClick: false }
     };
 
@@ -1901,7 +1903,10 @@
       const text = String(raw || "");
       const code = (text.match(/Error code:\s*(\d+)/) || [])[1];
       const quoted = (text.match(/'message':\s*'([^']+)'/) || text.match(/"message":\s*"([^"]+)"/) || [])[1];
-      const lead = `A consulta ao OpenRouter falhou${code ? ` (${code})` : ""}.`;
+      const backend = String((ui.state && ui.state.model) || "").startsWith("grace1-")
+        ? "à Grace1"
+        : "ao OpenRouter";
+      const lead = `A consulta ${backend} falhou${code ? ` (${code})` : ""}.`;
       if (/credit_balance_exhausted|no credits remaining/i.test(text)) {
         return `${lead}\nA conta não tem créditos restantes.`;
       }
@@ -2366,6 +2371,16 @@
       el.style.color = cls === "ok" ? "var(--ok)" : cls === "fail" ? "var(--fail)" : "var(--muted)";
     }
 
+    function setStopRunControls(stopping) {
+      ["stop-run", "atk-stop"].forEach((id) => {
+        const button = document.getElementById(id);
+        if (!button) return;
+        button.disabled = stopping;
+        button.textContent = stopping ? "Parando…" : "Parar";
+        button.setAttribute("aria-busy", String(stopping));
+      });
+    }
+
     async function postJSON(url, body) {
       const res = await fetch(url, {
         method: "POST",
@@ -2535,9 +2550,10 @@
       } catch (e) { atkStatus(`erro: ${e.message}`, "fail"); }
     };
     async function stopRun() {
-      const button = document.getElementById("stop-run");
-      button.disabled = true;
-      atkStatus("finalizando a rodada…");
+      if (ui.stopping) return;
+      ui.stopping = true;
+      setStopRunControls(true);
+      atkStatus("pedido de parada enviado; encerrando o agente e a pilha…");
       try {
         const result = await postJSON("/api/attack/stop", {});
         if (result.ok) atkStatus("rodada interrompida", "fail");
@@ -2545,7 +2561,8 @@
       } catch (error) {
         atkStatus(error.message, "fail");
       } finally {
-        button.disabled = false;
+        ui.stopping = false;
+        setStopRunControls(false);
       }
     }
     document.getElementById("stop-run").onclick = stopRun;
@@ -2672,6 +2689,7 @@
     async function pollAttack() {
       try {
         const s = await fetch("/api/attack/status").then((r) => r.json());
+        if (ui.stopping) return;
         if (s.running) atkStatus(formatAttackStatus(s), "ok");
         else if (document.getElementById("atk-status").textContent.startsWith("atacando")) atkStatus("parado");
       } catch (e) { /* ignore */ }
@@ -2840,6 +2858,8 @@
       views: new Map(), // cell_id -> RunCanvasView (full per-cell replica)
       layoutSig: "",
       previewReq: 0,
+      stopping: false,
+      stoppingCells: new Set(),
       activeTerm: null, // terminal focused for scrolling (vs. canvas pan/zoom)
       skipDepths: new Set(), // depth levels toggled off (ignored) in the matrix
       repeats: new Map(), // depth -> how many times to run it (default 1)
@@ -3060,11 +3080,24 @@
       }
     }
 
-    async function stopMassCell(cellId) {
+    async function stopMassCell(cellId, button) {
+      if (massUi.stoppingCells.has(cellId)) return;
+      massUi.stoppingCells.add(cellId);
+      if (button) {
+        button.disabled = true;
+        button.textContent = "Parando…";
+        button.setAttribute("aria-busy", "true");
+      }
+      setMassLoading(true, `Parando a célula ${cellId}…`);
       try {
         const result = await postJSON(`/api/mass/cells/${encodeURIComponent(cellId)}/stop`, {});
         if (result && result.cells) { massUi.server = result; renderMass(result); }
-      } catch (e) { /* the stream will reflect the new status */ }
+      } catch (e) {
+        document.getElementById("mass-summary").textContent = `Não foi possível parar ${cellId}: ${e.message}`;
+      } finally {
+        massUi.stoppingCells.delete(cellId);
+        setMassLoading(false);
+      }
     }
 
     // The replica index encoded in a cell_id (…-r2). Cells without a suffix
@@ -3194,6 +3227,7 @@
           badgeLabel: cell.error ? `${label} · ${cell.error}` : label,
           badgeClass: cls,
           stoppable: running && ["queued", "initializing", "running"].includes(cell.status),
+          stopping: massUi.stoppingCells.has(cell.cell_id),
           mode: cell.mode,
           model: cell.model,
           selected: Boolean(selected && cell.run_id && selected === cell.run_id),
@@ -3494,8 +3528,26 @@
 
     async function returnToSingleMode() {
       if (massUi.server && massUi.server.running) {
-        const result = await postJSON("/api/mass/stop", {});
-        massUi.server = result;
+        if (massUi.stopping) return;
+        massUi.stopping = true;
+        const button = document.getElementById("mass-cancel");
+        button.disabled = true;
+        button.textContent = "Parando…";
+        button.setAttribute("aria-busy", "true");
+        setMassLoading(true, "Parando a matriz antes de voltar…");
+        try {
+          const result = await postJSON("/api/mass/stop", {});
+          massUi.server = result;
+        } catch (error) {
+          document.getElementById("mass-summary").textContent = `Não foi possível parar a matriz: ${error.message}`;
+          return;
+        } finally {
+          massUi.stopping = false;
+          button.disabled = false;
+          button.textContent = "Cancelar";
+          button.setAttribute("aria-busy", "false");
+          setMassLoading(false);
+        }
       }
       paintDashboardMode("single");
       const previous = massUi.previousRunId || "live";
@@ -3553,10 +3605,27 @@
         renderMass(result);
       };
       document.getElementById("mass-stop").onclick = async () => {
-        const result = await postJSON("/api/mass/stop", {});
-        massUi.server = result;
-        massUi.previewing = false;
-        renderMass(result);
+        if (massUi.stopping) return;
+        massUi.stopping = true;
+        const button = document.getElementById("mass-stop");
+        button.disabled = true;
+        button.textContent = "Parando…";
+        button.setAttribute("aria-busy", "true");
+        setMassLoading(true, "Parando a matriz; encerrando as células em execução…");
+        try {
+          const result = await postJSON("/api/mass/stop", {});
+          massUi.server = result;
+          massUi.previewing = false;
+          renderMass(result);
+        } catch (error) {
+          document.getElementById("mass-summary").textContent = `Não foi possível parar a matriz: ${error.message}`;
+        } finally {
+          massUi.stopping = false;
+          button.disabled = false;
+          button.textContent = "Parar";
+          button.setAttribute("aria-busy", "false");
+          setMassLoading(false);
+        }
       };
       document.getElementById("mode-mass").onclick = () => openMassMode();
       document.getElementById("mode-single").onclick = () => returnToSingleMode();

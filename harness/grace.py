@@ -45,6 +45,7 @@ class GraceConfig:
     execution_mode: str
     remote_port: int
     local_port: int
+    context_size: int
     start_timeout: int
     poll_interval: float
     home_work_dir: str
@@ -58,6 +59,7 @@ class GraceConfig:
             execution_mode=os.environ.get("GRACE1_EXECUTION_MODE", "auto").strip().lower(),
             remote_port=_positive_int("GRACE1_REMOTE_PORT", 18181),
             local_port=_positive_int("GRACE1_LOCAL_PORT", 18182),
+            context_size=_positive_int("GRACE1_CONTEXT_SIZE", 32768),
             start_timeout=_positive_int("GRACE1_START_TIMEOUT_SECONDS", 180),
             poll_interval=float(os.environ.get("GRACE1_POLL_INTERVAL_SECONDS", "2")),
             home_work_dir=_work_dir("GRACE1_HOME_WORK_DIR", "flashnext-grace1"),
@@ -142,6 +144,7 @@ class GraceRuntime:
         scratch_dir = shlex.quote(self.config.scratch_work_dir)
         alias = shlex.quote(GRACE1_MODEL)
         port = self.config.remote_port
+        context_size = self.config.context_size
         command = f"""
 set -eu
 WORK="$HOME"/{home_dir}
@@ -151,7 +154,7 @@ SERVER="$WORK/llama.cpp/build-cuda/bin/llama-server"
 test -x "$SERVER" || {{ echo "llama-server ausente: $SERVER" >&2; exit 20; }}
 test -f "$MODEL" || {{ echo "modelo IQ3_S ausente: $MODEL" >&2; exit 21; }}
 mkdir -p "$LOCAL_WORK"
-nohup "$SERVER" -m "$MODEL" -ngl 999 -cmoe -c 4096 -fa on -ctk q8_0 -ctv q8_0 \\
+nohup "$SERVER" -m "$MODEL" -ngl 999 -cmoe -c {context_size} -fa on -ctk q8_0 -ctv q8_0 \\
   --jinja --host 127.0.0.1 --port {port} --metrics --alias {alias} \\
   > "$LOCAL_WORK/llama-server.log" 2>&1 < /dev/null &
 echo $! > "$LOCAL_WORK/llama-server.pid"

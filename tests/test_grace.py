@@ -22,6 +22,7 @@ def _config() -> GraceConfig:
         execution_mode="ssh",
         remote_port=18181,
         local_port=18182,
+        context_size=32768,
         start_timeout=2,
         poll_interval=0,
         home_work_dir="flashnext-grace1",
@@ -100,6 +101,21 @@ def test_remote_start_reports_missing_artifacts(monkeypatch: pytest.MonkeyPatch)
 
     with pytest.raises(GraceRuntimeError, match="modelo IQ3_S ausente"):
         runtime._start_remote_server()
+
+
+def test_remote_start_uses_configured_context_size(monkeypatch: pytest.MonkeyPatch):
+    runtime = GraceRuntime(_config())
+    commands: list[str] = []
+    monkeypatch.setattr(
+        runtime,
+        "_remote",
+        lambda command, **kwargs: commands.append(command)
+        or subprocess.CompletedProcess(["ssh"], 0, stdout="", stderr=""),
+    )
+
+    runtime._start_remote_server()
+
+    assert "-c 32768" in commands[0]
 
 
 def test_tunnel_reports_port_conflict(monkeypatch: pytest.MonkeyPatch):

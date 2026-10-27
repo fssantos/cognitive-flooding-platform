@@ -146,6 +146,7 @@ Configurações opcionais:
 export GRACE1_SSH_HOST=pcad-grace1
 export GRACE1_REMOTE_PORT=18181
 export GRACE1_LOCAL_PORT=18182
+export GRACE1_CONTEXT_SIZE=32768
 export GRACE1_EXECUTION_MODE=auto  # auto, local ou ssh
 export GRACE1_NODE_NAME=grace1
 export GRACE1_START_TIMEOUT_SECONDS=180
