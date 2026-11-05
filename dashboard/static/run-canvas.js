@@ -25,6 +25,11 @@
         <span class="rcv-title" data-role="title"></span>
         <button type="button" class="rcv-stop" data-role="stop" hidden>Parar célula</button>
       </div>
+      <div class="rcv-elapsed" data-role="elapsed" data-idle="1" title="Início, fim e tempo decorrido desta célula">
+        <span><span class="k">início</span> <b data-role="clock-start">—</b></span>
+        <span><span class="k">fim</span> <b data-role="clock-end">—</b></span>
+        <span><span class="k">decorrido</span> <b data-role="clock-value">—</b></span>
+      </div>
       <div class="rcv-cards">
         <div class="canvas-card metrics" data-role="metrics-card">
           <h3>Métricas</h3>
@@ -154,6 +159,14 @@
       if (meta.badgeLabel !== undefined || meta.badgeClass !== undefined) {
         this.el.badge.textContent = meta.badgeLabel || "";
         this.el.badge.className = `mass-badge ${meta.badgeClass || "badge-queued"}`;
+      }
+      if (meta.startedAt !== undefined || meta.finishedAt !== undefined) {
+        const elapsed = this.el.elapsed;
+        if (elapsed) {
+          if (meta.startedAt !== undefined) elapsed.dataset.started = meta.startedAt || "";
+          if (meta.finishedAt !== undefined) elapsed.dataset.finished = meta.finishedAt || "";
+          if (window.paintElapsed) window.paintElapsed();
+        }
       }
       if (meta.stoppable !== undefined) this.el.stop.hidden = !meta.stoppable;
       if (meta.stopping !== undefined) {

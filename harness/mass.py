@@ -95,6 +95,8 @@ class Cell:
     status: str = QUEUED
     error: str | None = None
     evaluator_message: str | None = None
+    started_at: str | None = None
+    finished_at: str | None = None
     cancel: bool = False
     proc: Any = field(default=None, repr=False)
 
@@ -113,6 +115,8 @@ class Cell:
             "status": self.status,
             "error": self.error,
             "evaluator_message": self.evaluator_message,
+            "started_at": self.started_at,
+            "finished_at": self.finished_at,
             "cancel": self.cancel,
         }
 
@@ -357,9 +361,20 @@ def _stopped(cell: Cell) -> bool:
 
 
 def _set_status(cell: Cell, status: str, error: str | None = None) -> None:
+    now = datetime.now(timezone.utc).isoformat()
+    if status in {INITIALIZING, RUNNING} and not cell.started_at:
+        cell.started_at = now
+    if status in {SUCCESS, FAIL, ERROR}:
+        if not cell.finished_at:
+            cell.finished_at = now
     cell.status = status
     if error:
         cell.error = error
+
+
+def _finish_mass_clock() -> None:
+    if MASS.get("started_at") and not MASS.get("finished_at"):
+        MASS["finished_at"] = datetime.now(timezone.utc).isoformat()
 
 
 def _mark(cell: Cell, label: str) -> None:
@@ -458,6 +473,7 @@ def _run_matrix(cells: list[Cell], concurrency: int, generation: int, max_rounds
     finally:
         if MASS.get("generation") == generation:
             MASS["running"] = False
+            _finish_mass_clock()
 
 
 # --- public API -----------------------------------------------------------
@@ -546,6 +562,7 @@ def start_mass(
                 "generation": generation,
                 "concurrency": conc,
                 "started_at": datetime.now(timezone.utc).isoformat(),
+                "finished_at": None,
                 "cells": cells,
                 "stop_requested": False,
             }
@@ -579,6 +596,7 @@ def stop_mass() -> dict[str, Any]:
         except Exception:
             pass
     MASS["running"] = False
+    _finish_mass_clock()
     return {"ok": True, **mass_status()}
 
 
@@ -616,6 +634,7 @@ def mass_status() -> dict[str, Any]:
         "generation": MASS.get("generation"),
         "concurrency": MASS.get("concurrency"),
         "started_at": MASS.get("started_at"),
+        "finished_at": MASS.get("finished_at"),
         "total": len(cells),
         "counts": counts,
         "cells": cells,

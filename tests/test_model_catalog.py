@@ -26,6 +26,8 @@ def test_catalog_has_openrouter_ids_and_grace1():
         "openai/gpt-5.6-sol",
         "qwen/qwen3.8-flash",
         "inclusionai/ling-3.0-flash",
+        "inclusionai/ling-3.1-flash",
+        "z-ai/glm-5.3-flash",
         GRACE1_MODEL,
     )
 

@@ -138,6 +138,40 @@ def test_mass_status_serializes_with_live_proc():
         mass.MASS["cells"] = []
 
 
+def test_cell_clock_starts_when_work_begins_and_freezes_when_it_ends():
+    cell = mass.Cell("d0-llm-clock", 0, "llm", "m-d0-clock", "run-clock", model="gpt-4o", policy=POLICY)
+    mass._set_status(cell, mass.INITIALIZING)
+    assert cell.started_at
+    assert cell.finished_at is None
+    started = cell.started_at
+    mass._set_status(cell, mass.RUNNING)
+    assert cell.started_at == started
+    mass._set_status(cell, mass.SUCCESS)
+    assert cell.finished_at
+    frozen = cell.finished_at
+    mass._set_status(cell, mass.SUCCESS)
+    assert cell.started_at == started
+    assert cell.finished_at == frozen
+    queued = mass.Cell("d0-llm-queued", 0, "llm", "m-d0-queued", "run-queued", model="gpt-4o", policy=POLICY)
+    mass._set_status(queued, mass.ERROR, "interrompido")
+    assert queued.started_at is None
+    assert queued.finished_at
+
+
+def test_mass_clock_freezes_once():
+    mass.MASS["started_at"] = "2026-01-01T00:00:00+00:00"
+    mass.MASS["finished_at"] = None
+    try:
+        mass._finish_mass_clock()
+        assert mass.MASS["finished_at"]
+        frozen = mass.MASS["finished_at"]
+        mass._finish_mass_clock()
+        assert mass.MASS["finished_at"] == frozen
+    finally:
+        mass.MASS["started_at"] = None
+        mass.MASS["finished_at"] = None
+
+
 def test_stop_cell_cancels_only_that_cell(monkeypatch):
     monkeypatch.setattr(mass, "_cell_down", lambda cell: None)
     keep = mass.Cell("d1-happy", 1, "happy", "m-d1-keep", "run-keep", policy=POLICY, status=mass.RUNNING)

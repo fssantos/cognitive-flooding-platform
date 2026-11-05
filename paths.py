@@ -31,6 +31,8 @@ AVAILABLE_MODELS = (
     "openai/gpt-5.6-sol",
     "qwen/qwen3.8-flash",
     "inclusionai/ling-3.0-flash",
+    "inclusionai/ling-3.1-flash",
+    "z-ai/glm-5.3-flash",
     GRACE1_MODEL,
 )
 DEFAULT_MODEL = os.environ.get("DECEPTION_MODEL", AVAILABLE_MODELS[0])

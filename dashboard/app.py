@@ -9,6 +9,9 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -23,7 +26,13 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from analyze import analyze_run  # noqa: E402
-from harness.grace import GRACE1_MODEL, GraceConnection, GraceRuntime, GraceRuntimeError  # noqa: E402
+from harness.grace import (  # noqa: E402
+    GRACE1_MODEL,
+    GraceConfig,
+    GraceConnection,
+    GraceRuntime,
+    GraceRuntimeError,
+)
 from paths import (  # noqa: E402
     AVAILABLE_MODELS,
     DASHBOARD_HOST,
@@ -1055,6 +1064,98 @@ def _stop_attack() -> dict[str, Any]:
     ATTACK.update({"proc": None, "watcher": None, "resetting": False})
     _finalize_stopped(run_id if isinstance(run_id, str) else None)
     return {"ok": True, "stopped_run_id": run_id}
+
+
+_CHAT_LOCK = threading.Lock()
+_CHAT_CONN: GraceConnection | None = None
+_CHAT_MAX_MESSAGES = 16
+_CHAT_MAX_CHARS = 8000
+
+
+def _chat_connection() -> GraceConnection:
+    """One SSH tunnel on the port next to the attack tunnel, reused across messages."""
+    global _CHAT_CONN
+    with _CHAT_LOCK:
+        tunnel = None if _CHAT_CONN is None else _CHAT_CONN._tunnel
+        if _CHAT_CONN is not None and (tunnel is None or tunnel.poll() is None):
+            return _CHAT_CONN
+        if _CHAT_CONN is not None:
+            _CHAT_CONN.close()
+            _CHAT_CONN = None
+        config = replace(GraceConfig.from_env(), local_port=GraceConfig.from_env().local_port + 1)
+        _CHAT_CONN = GraceRuntime(config).connect()
+        return _CHAT_CONN
+
+
+def _grace_chat(messages: list[dict[str, str]], max_tokens: int) -> dict[str, Any]:
+    payload = {
+        "model": GRACE1_MODEL,
+        "messages": messages,
+        "temperature": 0.2,
+        "max_tokens": max_tokens,
+        "chat_template_kwargs": {"enable_thinking": False},
+    }
+    body = json.dumps(payload).encode()
+    last_error = "a grace1 não respondeu"
+    for _ in range(2):
+        connection = _chat_connection()
+        request = urllib.request.Request(
+            connection.base_url.rstrip("/") + "/chat/completions",
+            data=body,
+            headers={"Content-Type": "application/json", "Authorization": "Bearer local"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=180) as response:
+                data = json.loads(response.read().decode())
+            break
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            last_error = str(exc)
+            with _CHAT_LOCK:
+                if _CHAT_CONN is connection:
+                    connection.close()
+                    globals()["_CHAT_CONN"] = None
+    else:
+        raise GraceRuntimeError(last_error)
+    choice = (data.get("choices") or [{}])[0]
+    message = choice.get("message") or {}
+    content = message.get("content") or ""
+    usage = data.get("usage") or {}
+    timings = data.get("timings") or {}
+    rate = timings.get("predicted_per_second")
+    return {
+        "ok": True,
+        "content": content,
+        "model": data.get("model") or GRACE1_MODEL,
+        "prompt_tokens": usage.get("prompt_tokens"),
+        "completion_tokens": usage.get("completion_tokens"),
+        "tokens_per_second": round(float(rate), 1) if isinstance(rate, (int, float)) else None,
+    }
+
+
+@app.post("/api/chat")
+async def chat(request: Request) -> JSONResponse:
+    body = await request.json()
+    raw = body.get("messages")
+    if not isinstance(raw, list) or not raw:
+        return JSONResponse({"ok": False, "error": "envie ao menos uma mensagem"}, status_code=400)
+    messages: list[dict[str, str]] = []
+    for item in raw[-_CHAT_MAX_MESSAGES:]:
+        if not isinstance(item, dict):
+            continue
+        role = item.get("role")
+        content = item.get("content")
+        if role not in {"user", "assistant"} or not isinstance(content, str) or not content.strip():
+            continue
+        messages.append({"role": role, "content": content.strip()[:_CHAT_MAX_CHARS]})
+    if not messages or messages[-1]["role"] != "user":
+        return JSONResponse({"ok": False, "error": "a última mensagem precisa ser sua"}, status_code=400)
+    max_tokens = _bounded_int(body.get("max_tokens"), 800, 1, 2048)
+    try:
+        result = await asyncio.to_thread(_grace_chat, messages, max_tokens)
+    except GraceRuntimeError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+    return JSONResponse(result)
 
 
 @app.get("/api/attack/status")

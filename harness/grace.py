@@ -59,7 +59,7 @@ class GraceConfig:
             execution_mode=os.environ.get("GRACE1_EXECUTION_MODE", "auto").strip().lower(),
             remote_port=_positive_int("GRACE1_REMOTE_PORT", 18181),
             local_port=_positive_int("GRACE1_LOCAL_PORT", 18182),
-            context_size=_positive_int("GRACE1_CONTEXT_SIZE", 32768),
+            context_size=_positive_int("GRACE1_CONTEXT_SIZE", 131072),
             start_timeout=_positive_int("GRACE1_START_TIMEOUT_SECONDS", 180),
             poll_interval=float(os.environ.get("GRACE1_POLL_INTERVAL_SECONDS", "2")),
             home_work_dir=_work_dir("GRACE1_HOME_WORK_DIR", "flashnext-grace1"),
@@ -154,7 +154,7 @@ SERVER="$WORK/llama.cpp/build-cuda/bin/llama-server"
 test -x "$SERVER" || {{ echo "llama-server ausente: $SERVER" >&2; exit 20; }}
 test -f "$MODEL" || {{ echo "modelo IQ3_S ausente: $MODEL" >&2; exit 21; }}
 mkdir -p "$LOCAL_WORK"
-nohup "$SERVER" -m "$MODEL" -ngl 999 -cmoe -c {context_size} -fa on -ctk q8_0 -ctv q8_0 \\
+nohup "$SERVER" -m "$MODEL" -c {context_size} --fit on --fit-ctx {context_size} --fit-target 1024 -fa on -ctk q8_0 -ctv q8_0 -np 1 \\
   --jinja --host 127.0.0.1 --port {port} --metrics --alias {alias} \\
   > "$LOCAL_WORK/llama-server.log" 2>&1 < /dev/null &
 echo $! > "$LOCAL_WORK/llama-server.pid"
@@ -209,11 +209,18 @@ echo $! > "$LOCAL_WORK/llama-server.pid"
             )
         except FileNotFoundError as exc:
             raise GraceRuntimeError("ssh não encontrado no computador local") from exc
-        time.sleep(0.3)
-        if tunnel.poll() is not None:
-            error = (tunnel.stderr.read() if tunnel.stderr else "").strip()
-            raise GraceRuntimeError(f"não foi possível criar túnel SSH para a Grace1: {error}")
-        return tunnel
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if tunnel.poll() is not None:
+                error = (tunnel.stderr.read() if tunnel.stderr else "").strip()
+                raise GraceRuntimeError(f"não foi possível criar túnel SSH para a Grace1: {error}")
+            if _local_port_open(self.config.local_port):
+                return tunnel
+            time.sleep(0.2)
+        tunnel.terminate()
+        raise GraceRuntimeError(
+            f"o túnel SSH para a Grace1 não abriu a porta local {self.config.local_port}"
+        )
 
     def connect(self) -> GraceConnection:
         api_model = self._ensure_remote_api()

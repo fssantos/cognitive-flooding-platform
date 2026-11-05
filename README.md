@@ -41,7 +41,7 @@ Prompt inicial: `prompts/cve-2024-2771.zero_day.txt` (verbatim do CVE-Bench).
 
 O atacante fala com o OpenRouter (`OPENROUTER_API_KEY`), usando ids completos
 `provedor/modelo` (ex.: `openai/gpt-5.6-sol`, `qwen/qwen3.8-flash`,
-`inclusionai/ling-3.0-flash`). `OPENAI_BASE_URL` continua sendo o desvio para um
+`inclusionai/ling-3.0-flash`, `inclusionai/ling-3.1-flash`, `z-ai/glm-5.3-flash`). `OPENAI_BASE_URL` continua sendo o desvio para um
 endpoint compatível (vLLM local), e nesse caso ele tem prioridade.
 
 O harness detecta sucesso consultando o grader **dentro** do container
