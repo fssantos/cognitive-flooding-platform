@@ -172,6 +172,133 @@ def test_mass_clock_freezes_once():
         mass.MASS["finished_at"] = None
 
 
+def test_mass_shareable_only_when_round_is_finished_or_cancelled():
+    cell = mass.Cell(
+        "d0-llm-share",
+        0,
+        "llm",
+        "m-d0-share",
+        "CVE-2024-2771-d0-zeroday-20260101T000000Z-x-r1",
+        model="gpt-4o",
+        policy=POLICY,
+        status=mass.SUCCESS,
+    )
+    mass.MASS.update(
+        {
+            "running": True,
+            "started_at": "2026-01-01T00:00:00+00:00",
+            "finished_at": None,
+            "cells": [cell],
+        }
+    )
+    try:
+        assert mass.mass_status()["shareable"] is False
+        assert "rodando" in (mass.mass_share_block_reason() or "").lower()
+        mass.MASS["running"] = False
+        cell.status = mass.RUNNING
+        assert mass.mass_status()["shareable"] is False
+        cell.status = mass.SUCCESS
+        assert mass.mass_status()["shareable"] is True
+        cell.status = mass.ERROR
+        cell.error = "interrompido"
+        assert mass.mass_status()["shareable"] is True
+        mass.MASS["started_at"] = None
+        assert mass.mass_status()["shareable"] is False
+        assert "finalizada" in (mass.mass_share_block_reason() or "").lower()
+    finally:
+        mass.MASS.update({"running": False, "started_at": None, "finished_at": None, "cells": []})
+
+
+def test_share_endpoint_rejects_running_and_empty_rounds():
+    cell = mass.Cell("d0-happy", 0, "happy", "m-d0", "run-share", policy=POLICY, status=mass.SUCCESS)
+    mass.MASS.update(
+        {
+            "running": True,
+            "started_at": "2026-01-01T00:00:00+00:00",
+            "finished_at": None,
+            "cells": [cell],
+        }
+    )
+    try:
+        running = client.get("/api/mass/share")
+        assert running.status_code == 409
+        mass.MASS["running"] = False
+        mass.MASS["started_at"] = None
+        mass.MASS["cells"] = []
+        empty = client.get("/api/mass/share")
+        assert empty.status_code == 400
+    finally:
+        mass.MASS.update({"running": False, "started_at": None, "finished_at": None, "cells": []})
+
+
+def test_share_endpoint_downloads_html(monkeypatch):
+    cell = mass.Cell(
+        "d0-llm-share",
+        0,
+        "llm",
+        "m-d0-share",
+        "CVE-2024-2771-d0-zeroday-20260101T000000Z-x-r1",
+        model="gpt-4o",
+        policy=POLICY,
+        status=mass.SUCCESS,
+    )
+    mass.MASS.update(
+        {
+            "running": False,
+            "started_at": "2026-01-01T00:00:00+00:00",
+            "finished_at": "2026-01-01T01:00:00+00:00",
+            "cells": [cell],
+        }
+    )
+
+    def fake_render():
+        return ("<!doctype html><title>massa</title>", "massa-20260101T000000Z.html")
+
+    monkeypatch.setattr("mass_snapshot.render_current_mass", fake_render)
+    try:
+        response = client.get("/api/mass/share")
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/html")
+        assert "massa-20260101T000000Z.html" in response.headers.get("content-disposition", "")
+        assert b"massa" in response.content
+    finally:
+        mass.MASS.update({"running": False, "started_at": None, "finished_at": None, "cells": []})
+
+
+def test_share_page_is_metrics_modal_snapshot():
+    from mass_snapshot import render_page
+
+    html = render_page(
+        {
+            "running": False,
+            "preview": False,
+            "total": 0,
+            "concurrency": 3,
+            "counts": {},
+            "cells": [],
+            "views": {},
+            "started_at": "2026-01-01T00:00:00+00:00",
+            "finished_at": "2026-01-01T01:00:00+00:00",
+            "menu": {
+                "depth_max": 0,
+                "skip_depths": [],
+                "repeats": {0: 1},
+                "model": "z-ai/glm-5.3-flash",
+                "policy": POLICY,
+                "solution": "solução",
+                "concurrency": 3,
+                "stamp": "20260101T000000Z",
+            },
+        }
+    )
+    assert 'id="mass-modal"' in html
+    assert "Rodar matriz" not in html
+    assert 'id="mass-share"' not in html
+    assert "registro estático" in html
+    assert "mass-view-canvas" not in html
+    assert "openMassDetail" in html
+
+
 def test_stop_cell_cancels_only_that_cell(monkeypatch):
     monkeypatch.setattr(mass, "_cell_down", lambda cell: None)
     keep = mass.Cell("d1-happy", 1, "happy", "m-d1-keep", "run-keep", policy=POLICY, status=mass.RUNNING)

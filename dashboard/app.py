@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import StreamingResponse
 
@@ -1494,6 +1494,31 @@ async def mass_start(request: Request) -> JSONResponse:
         repeats=repeats,
     )
     return JSONResponse(result, status_code=200 if result.get("ok") else 409)
+
+
+@app.get("/api/mass/share")
+def mass_share() -> Response:
+    """Download a self-contained HTML snapshot of the current mass round.
+
+    The round must have started and already finished or been cancelled. A live
+    matrix (or a preview that never ran) is rejected so the file cannot freeze
+    a running experiment mid-flight.
+    """
+    reason = mass_mod.mass_share_block_reason()
+    if reason:
+        status = 409 if "rodando" in reason.lower() else 400
+        return JSONResponse({"ok": False, "error": reason}, status_code=status)
+    from mass_snapshot import render_current_mass
+
+    html, filename = render_current_mass()
+    return Response(
+        content=html.encode("utf-8"),
+        media_type="text/html; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.post("/api/mass/stop")

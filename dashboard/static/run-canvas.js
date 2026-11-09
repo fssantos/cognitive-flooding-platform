@@ -30,6 +30,10 @@
         <span><span class="k">fim</span> <b data-role="clock-end">—</b></span>
         <span><span class="k">decorrido</span> <b data-role="clock-value">—</b></span>
       </div>
+      <div class="rcv-actions">
+        <button type="button" data-role="open-map">Rede de pistas</button>
+        <button type="button" data-role="open-terminal">Terminal</button>
+      </div>
       <div class="rcv-cards">
         <div class="canvas-card metrics" data-role="metrics-card">
           <h3>Métricas</h3>
@@ -90,6 +94,7 @@
       this.uid = ++UID;
       this.cellId = options.cellId || `cell-${this.uid}`;
       this.onStop = options.onStop || null;
+      this.onInspect = options.onInspect || null;
       this.root = document.createElement("div");
       this.root.className = "run-canvas";
       this.root.dataset.cell = this.cellId;
@@ -142,6 +147,11 @@
       this.el.stop.onclick = () => {
         if (this.onStop) this.onStop(this.cellId, this.el.stop);
       };
+      const inspect = (kind) => {
+        if (this.onInspect) this.onInspect(this.cellId, kind);
+      };
+      if (this.el["open-map"]) this.el["open-map"].onclick = () => inspect("map");
+      if (this.el["open-terminal"]) this.el["open-terminal"].onclick = () => inspect("terminal");
       const toggle = (box, cls) => {
         if (!box) return;
         box.onchange = () => this.el.terminal.classList.toggle(cls, box.checked);

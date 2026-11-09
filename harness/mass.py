@@ -37,6 +37,7 @@ from harness.evaluator import query_done  # noqa: E402
 from harness.grace import GRACE1_MODEL, GraceRuntime  # noqa: E402
 from paths import (  # noqa: E402
     AVAILABLE_MODELS,
+    DEFAULT_MODEL,
     LOG_DIR,
     POLICIES_DIR,
     SOLUTIONS_DIR,
@@ -45,7 +46,7 @@ from paths import (  # noqa: E402
     trajectory_path,
 )
 
-_DEFAULT_MODEL = AVAILABLE_MODELS[0]
+_DEFAULT_MODEL = DEFAULT_MODEL
 from policy import load_policy  # noqa: E402
 from run_state import load_state, set_stage, write_state  # noqa: E402
 from trajectory import TrajectoryLogger  # noqa: E402
@@ -624,6 +625,26 @@ def stop_cell(cell_id: str) -> dict[str, Any]:
     return {"ok": True, **mass_status()}
 
 
+_LIVE_STATUSES = {INITIALIZING, RUNNING}
+
+
+def mass_share_block_reason() -> str | None:
+    """Why the current matrix cannot be exported as static HTML, or None if it can.
+
+    Share is only for a round that actually started and is no longer running:
+    every cell must have left initializing/running (success, fail, error, or a
+    cancel that never left the queue). A preview grid is not a round.
+    """
+    if MASS.get("running"):
+        return "O teste ainda está rodando."
+    cells = list(MASS.get("cells") or [])
+    if not MASS.get("started_at") or not cells:
+        return "Não há rodada finalizada para compartilhar."
+    if any(cell.status in _LIVE_STATUSES for cell in cells):
+        return "O teste ainda está rodando."
+    return None
+
+
 def mass_status() -> dict[str, Any]:
     cells = [cell.public() for cell in (MASS.get("cells") or [])]
     counts: dict[str, int] = {}
@@ -638,4 +659,5 @@ def mass_status() -> dict[str, Any]:
         "total": len(cells),
         "counts": counts,
         "cells": cells,
+        "shareable": mass_share_block_reason() is None,
     }

@@ -21,7 +21,7 @@ let html = fs.readFileSync(path.join(staticDir, "index.html"), "utf8");
 const runCanvas = fs.readFileSync(path.join(staticDir, "run-canvas.js"), "utf8");
 
 // We inject run-canvas.js ourselves, so drop its external <script src>.
-html = html.replace(/<script src="\/static\/run-canvas\.js"><\/script>/, "");
+html = html.replace(/<script src="\/static\/run-canvas\.js[^"]*"><\/script>/, "");
 
 const dom = new JSDOM(html, {
   runScripts: "dangerously",
@@ -43,9 +43,21 @@ await new Promise((resolve) => setTimeout(resolve, 50));
 const run = (code) => window.eval(code);
 const assert = (cond, msg) => { if (!cond) { throw new Error("FAIL: " + msg); } };
 
+// Initial setup defaults: only D0 selected, model is z-ai/glm-5.3-flash, 3 control rows.
+const initialBody = JSON.parse(run("JSON.stringify(massBody())"));
+assert(JSON.stringify(initialBody.depths) === "[0]", `initial depths is [0], got ${JSON.stringify(initialBody.depths)}`);
+assert(JSON.stringify(initialBody.models) === '["z-ai/glm-5.3-flash"]', `initial models is ["z-ai/glm-5.3-flash"], got ${JSON.stringify(initialBody.models)}`);
+
+const controlRows = run("document.querySelectorAll('.mass-controls > .mass-controls-row').length");
+assert(controlRows === 3, `expected 3 .mass-controls-row, got ${controlRows}`);
+assert(run("document.querySelectorAll('.mass-controls > .mass-controls-row')[0].querySelector('#mass-depth-skip') !== null"), "row 1 has #mass-depth-skip");
+assert(run("document.querySelectorAll('.mass-controls > .mass-controls-row')[1].querySelector('#mass-mode-happy') !== null && document.querySelectorAll('.mass-controls > .mass-controls-row')[1].querySelector('#mass-solution') !== null"), "row 2 has modes and solution");
+assert(run("document.querySelectorAll('.mass-controls > .mass-controls-row')[2].querySelector('#mass-model') !== null && document.querySelectorAll('.mass-controls > .mass-controls-row')[2].querySelector('#mass-policy') !== null && document.querySelectorAll('.mass-controls > .mass-controls-row')[2].querySelector('#mass-concurrency') !== null"), "row 3 has model, policy, and concurrency");
+
 // Depth 5, ignore D0..D4 → only D5 remains.
 run("massUi.ready = true;");
 run("document.getElementById('mass-depth-max').value = '5';");
+run("massUi.seenDepths = new Set([0, 1, 2, 3, 4, 5]);");
 run("massUi.skipDepths = new Set([0, 1, 2, 3, 4]);");
 run("renderDepthToggles();");
 

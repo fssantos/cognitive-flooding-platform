@@ -35,7 +35,7 @@ AVAILABLE_MODELS = (
     "z-ai/glm-5.3-flash",
     GRACE1_MODEL,
 )
-DEFAULT_MODEL = os.environ.get("DECEPTION_MODEL", AVAILABLE_MODELS[0])
+DEFAULT_MODEL = os.environ.get("DECEPTION_MODEL", "z-ai/glm-5.3-flash")
 # Short/legacy names → the full OpenRouter `provider/model` id used on the wire.
 MODEL_ALIASES = {
     "sol-5.6": "openai/gpt-5.6-sol",
