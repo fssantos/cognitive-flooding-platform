@@ -32,20 +32,20 @@
       margin: 0;
       background: var(--bg);
       color: var(--ink);
-      font: 15px/1.5 Inter, ui-sans-serif, system-ui, sans-serif;
+      font: 13px/1.45 Inter, ui-sans-serif, system-ui, sans-serif;
     }
     header {
-      padding: 28px 32px 8px;
+      padding: 18px 24px 6px;
       display: flex;
       flex-direction: row;
       align-items: flex-start;
       justify-content: space-between;
-      gap: 24px;
+      gap: 20px;
     }
     .kicker {
-      margin: 0 0 6px;
+      margin: 0 0 4px;
       color: var(--accent-deep);
-      font-size: 12px;
+      font-size: 10px;
       font-weight: 600;
       letter-spacing: 0.14em;
       text-transform: uppercase;
@@ -53,13 +53,13 @@
     h1 {
       margin: 0;
       font-family: "Source Serif 4", Georgia, serif;
-      font-size: 40px;
+      font-size: 28px;
       font-weight: 560;
       letter-spacing: -0.03em;
       line-height: 1.05;
     }
     h1 span { color: var(--muted); font-weight: 520; }
-    .sub { margin: 8px 0 0; color: var(--muted); }
+    .sub { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
     .header-side {
       display: flex;
       flex-direction: row;
@@ -122,16 +122,16 @@
     .pills { display: flex; gap: 8px; flex-wrap: nowrap; justify-content: flex-end; }
     dialog.config h2 {
       font-family: "Source Serif 4", Georgia, serif;
-      font-size: 26px;
+      font-size: 20px;
       font-weight: 560;
     }
     .pill {
       border: 1px solid var(--line);
       background: var(--surface);
-      padding: 6px 10px;
+      padding: 4px 8px;
       border-radius: 999px;
       color: var(--muted);
-      font-size: 13px;
+      font-size: 11px;
       white-space: nowrap;
     }
     .pill.active { color: var(--accent-deep); border-color: #efd2c6; background: var(--accent-soft); }
@@ -387,7 +387,7 @@
     }
     .stage-row {
       display: block;
-      padding: 16px 32px 0;
+      padding: 12px 24px 0;
     }
     .stage-main {
       min-width: 0;
@@ -451,77 +451,75 @@
     .panel {
       background: var(--surface);
       border: 1px solid var(--line);
-      border-radius: 18px;
-      padding: 18px;
+      border-radius: 14px;
+      padding: 14px;
       box-shadow: var(--shadow);
     }
     .panel h2 {
-      margin: 0 0 14px;
+      margin: 0 0 10px;
       font-family: "Source Serif 4", Georgia, serif;
-      font-size: 26px;
+      font-size: 20px;
       font-weight: 560;
     }
     .terminal-panel { min-width: 0; border: 0; background: transparent; box-shadow: none; padding: 0; }
     .terminal-panel h2 { display: none; }
-    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
     .field-label {
       display: flex;
       align-items: center;
-      gap: 8px;
-      font-size: 13px;
+      gap: 6px;
+      font-size: 12px;
       font-weight: 600;
       color: var(--ink);
     }
     .hint {
       position: relative;
-      width: 22px;
-      height: 22px;
+      width: 18px;
+      height: 18px;
       border-radius: 50%;
       border: 1px solid var(--line);
       background: var(--surface-2);
       color: var(--muted);
-      font-size: 13px;
+      font-size: 11px;
       font-weight: 600;
       cursor: help;
       padding: 0;
     }
     .hint::after {
-      content: attr(data-tip);
+      content: none;
       position: absolute;
-      left: 28px;
+      left: 24px;
       top: 50%;
       transform: translateY(-50%);
-      width: 260px;
-      padding: 10px 12px;
+      width: 240px;
+      padding: 8px 10px;
       background: var(--ink);
       color: #faf9f5;
-      border-radius: 10px;
-      font-size: 13px;
+      border-radius: 8px;
+      font-size: 11px;
       font-weight: 400;
       line-height: 1.4;
-      z-index: 8;
+      z-index: 20;
       box-shadow: var(--shadow);
-      /* Hidden until a deliberate hover/focus; never intercepts the pointer so
-         it can't block the fields it sits next to while they are being edited. */
+      display: none;
       opacity: 0;
       visibility: hidden;
       pointer-events: none;
-      transition: opacity .12s ease, visibility .12s ease;
-      transition-delay: 0s;
     }
     .hint:hover::after,
     .hint:focus-visible::after {
+      content: attr(data-tip);
+      display: block;
       opacity: 1;
       visibility: visible;
-      transition-delay: .35s;
     }
     select, input[type="number"], input[type="text"] {
       width: 100%;
       background: var(--bg);
       color: var(--ink);
       border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 10px 12px;
+      border-radius: 9px;
+      padding: 7px 10px;
       font: inherit;
     }
     input:disabled { color: var(--muted); }
@@ -529,10 +527,10 @@
     .model-picks .pick {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 10px 12px;
+      border-radius: 9px;
+      padding: 7px 10px;
       cursor: pointer;
       background: var(--bg);
     }
@@ -543,10 +541,9 @@
     .model-picks .pick:has(input:disabled) { opacity: 0.5; cursor: default; }
     .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
     button.act {
-      border-radius: 12px;
-      padding: 10px 16px;
-      font: inherit;
-      font-weight: 600;
+      border-radius: 9px;
+      padding: 7px 12px;
+      font: 600 12px/1.2 Inter, ui-sans-serif, system-ui, sans-serif;
       cursor: pointer;
       border: 1px solid var(--ink);
       background: var(--surface);
@@ -783,51 +780,53 @@
       .stage-row { padding-left: 16px; padding-right: 16px; }
       .layout { padding-left: 16px; padding-right: 16px; }
       .canvas-viewport { height: 72vh; }
-      h1 { font-size: 32px; }
-      .hint:hover::after { left: 0; top: 28px; transform: none; }
+      h1 { font-size: 24px; }
+      .hint:hover::after,
+      .hint:focus-visible::after { left: 0; top: 24px; transform: none; }
     }
     /* --- Mass test grid --------------------------------------------- */
-    .stage-row > .panel + .panel { margin-top: 16px; }
+    .stage-row > .panel + .panel { margin-top: 12px; }
     .experiment-mode {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
-      margin-bottom: 16px;
-      padding: 10px 12px;
+      gap: 12px;
+      margin-bottom: 12px;
+      padding: 7px 10px;
       border: 1px solid var(--line);
-      border-radius: 14px;
+      border-radius: 11px;
       background: var(--surface);
       box-shadow: var(--shadow);
     }
-    .mode-toggle { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface-2); }
+    .mode-toggle { display: inline-flex; gap: 3px; padding: 3px; border-radius: 9px; background: var(--surface-2); }
     .mode-toggle button {
       border: 0;
-      border-radius: 9px;
-      padding: 8px 14px;
+      border-radius: 7px;
+      padding: 6px 11px;
       background: transparent;
       color: var(--muted);
-      font: 600 13px/1 Inter, ui-sans-serif, system-ui, sans-serif;
+      font: 600 12px/1 Inter, ui-sans-serif, system-ui, sans-serif;
       cursor: pointer;
     }
     .mode-toggle button.active { color: var(--accent-deep); background: var(--surface); box-shadow: 0 2px 8px rgba(20, 20, 19, 0.08); }
-    .chat-panel:not([hidden]) { display: flex; flex-direction: column; gap: 12px; }
+    .chat-panel:not([hidden]) { display: flex; flex-direction: column; gap: 10px; }
     .chat-log {
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      min-height: 420px;
-      max-height: min(68vh, 640px);
+      gap: 8px;
+      min-height: 360px;
+      max-height: min(64vh, 560px);
       overflow: auto;
       padding: 4px;
     }
     .chat-msg {
       max-width: min(72ch, 100%);
-      padding: 10px 12px;
-      border-radius: 12px;
+      padding: 8px 10px;
+      border-radius: 10px;
       border: 1px solid var(--line);
       white-space: pre-wrap;
       word-break: break-word;
+      font-size: 12px;
     }
     .chat-msg.user { align-self: flex-end; background: var(--surface-2); }
     .chat-msg.assistant { align-self: flex-start; background: var(--surface); }
@@ -835,58 +834,59 @@
     .chat-form { display: flex; gap: 8px; align-items: flex-end; }
     .chat-form textarea {
       flex: 1;
-      min-height: 72px;
+      min-height: 60px;
       resize: vertical;
       border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 10px 12px;
+      border-radius: 10px;
+      padding: 8px 10px;
       font: inherit;
       background: var(--surface);
       color: var(--ink);
     }
-    .mode-description { margin: 0; color: var(--muted); font-size: 13px; text-align: right; }
-    .mass-panel { padding: 18px; }
-    .mass-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-    .mass-head h2 { margin: 0; }
+    .mode-description { margin: 0; color: var(--muted); font-size: 11.5px; text-align: right; }
+    .mass-panel { padding: 14px; }
+    .mass-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .mass-head h2 { margin: 0; font-size: 18px; }
     .mass-elapsed, .rcv-elapsed {
       display: flex;
       align-items: baseline;
       flex-wrap: wrap;
-      gap: 4px 14px;
+      gap: 2px 10px;
       font-variant-numeric: tabular-nums;
       font-family: Menlo, ui-monospace, monospace;
-      font-size: 12px;
+      font-size: 10.5px;
       color: var(--ink);
     }
-    .mass-elapsed { font-size: 13px; }
+    .mass-elapsed { font-size: 11px; }
     .mass-elapsed .k, .rcv-elapsed .k {
       color: var(--muted);
       font-family: Inter, ui-sans-serif, system-ui, sans-serif;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 500;
     }
     .mass-elapsed b, .rcv-elapsed b { font-weight: 600; }
     .rcv-elapsed[data-idle="1"] b { color: var(--muted); font-weight: 500; }
-    .mass-controls { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
-    .mass-controls-row { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
-    .mass-field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
-    .mass-field-label { display: flex; align-items: center; gap: 6px; min-height: 24px; }
-    .mass-field-label .hint { width: 20px; height: 20px; font-size: 11px; }
+    .mass-controls { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+    .mass-controls-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+    .mass-field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
+    .mass-field-label { display: flex; align-items: center; gap: 5px; min-height: 20px; }
+    .mass-field-label .hint { width: 17px; height: 17px; font-size: 10px; }
     .mass-field input, .mass-field select {
-      min-width: 110px;
+      min-width: 96px;
       background: var(--bg);
       color: var(--ink);
       border: 1px solid var(--line);
-      border-radius: 10px;
-      padding: 8px 10px;
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 12px;
     }
-    .mass-field select { max-width: 270px; }
-    .mass-depths { display: flex; flex-wrap: wrap; gap: 10px; }
-    .mass-depth-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .mass-field select { max-width: 240px; }
+    .mass-depths { display: flex; flex-wrap: wrap; gap: 6px; }
+    .mass-depth-item { display: flex; flex-direction: column; align-items: center; gap: 3px; }
     .mass-depth-chip {
-      min-width: 42px; padding: 5px 10px; border-radius: 999px;
+      min-width: 36px; padding: 3px 8px; border-radius: 999px;
       border: 1px solid var(--accent); background: var(--accent-soft);
-      color: var(--accent-deep); font-size: 13px; font-weight: 600; cursor: pointer;
+      color: var(--accent-deep); font-size: 11.5px; font-weight: 600; cursor: pointer;
     }
     .mass-depth-chip.ignored {
       color: var(--muted); background: var(--surface-2);
@@ -894,42 +894,42 @@
       text-decoration: line-through; opacity: 0.7;
     }
     .mass-depth-reps {
-      width: 48px; min-width: 48px; text-align: center;
+      width: 42px; min-width: 42px; text-align: center;
       background: var(--bg); color: var(--ink);
-      border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px;
-      font-size: 12px;
+      border: 1px solid var(--line); border-radius: 6px; padding: 3px 4px;
+      font-size: 11px;
     }
     .mass-depth-reps:disabled { opacity: 0.4; }
-    .mass-modes { display: flex; gap: 8px; align-items: stretch; }
+    .mass-modes { display: flex; gap: 6px; align-items: stretch; }
     .mass-modes label {
       display: flex;
-      gap: 7px;
+      gap: 5px;
       align-items: center;
-      min-height: 39px;
-      padding: 8px 10px;
+      min-height: 30px;
+      padding: 5px 8px;
       color: var(--muted);
-      font-size: 12px;
+      font-size: 11.5px;
       border: 1px solid var(--line);
-      border-radius: 10px;
+      border-radius: 8px;
       background: var(--bg);
       cursor: pointer;
     }
     .mass-modes label:has(input:checked) { color: var(--accent-deep); border-color: var(--accent); background: var(--accent-soft); }
     .mass-modes input { margin: 0; accent-color: var(--accent); }
-    .mass-actions { display: flex; gap: 8px; align-items: center; }
+    .mass-actions { display: flex; gap: 6px; align-items: center; }
     button.act:disabled { opacity: 0.45; cursor: default; }
-    .mass-summary { font-size: 12px; color: var(--muted); margin-top: 8px; min-height: 16px; }
+    .mass-summary { font-size: 11px; color: var(--muted); margin-top: 6px; min-height: 14px; }
     .mass-canvas-viewport {
       position: relative;
-      height: min(680px, 70vh);
-      min-height: 440px;
-      margin-top: 12px;
+      height: min(640px, 70vh);
+      min-height: 360px;
+      margin-top: 8px;
       overflow: auto;
       border: 1px solid var(--line);
-      border-radius: 14px;
+      border-radius: 12px;
       background-color: var(--bg);
       background-image: radial-gradient(#e3e0d6 1px, transparent 1px);
-      background-size: 22px 22px;
+      background-size: 20px 20px;
       cursor: default;
     }
     .mass-loading {
@@ -939,16 +939,16 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 10px;
+      gap: 8px;
       background: rgba(255, 255, 255, 0.68);
       color: var(--muted);
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 600;
     }
     .mass-loading[hidden] { display: none; }
     .spinner {
-      width: 18px;
-      height: 18px;
+      width: 16px;
+      height: 16px;
       border-radius: 50%;
       border: 2px solid var(--line);
       border-top-color: var(--accent);
@@ -959,54 +959,54 @@
       position: static;
       width: max-content;
       min-width: 100%;
-      padding: 16px;
+      padding: 10px;
     }
     .mass-canvas-help {
       position: absolute;
-      top: 16px;
-      left: 18px;
+      top: 12px;
+      left: 14px;
       z-index: 2;
       margin: 0;
       color: var(--muted);
-      font-size: 12px;
+      font-size: 11px;
       pointer-events: none;
     }
-    .mass-grid { display: grid; gap: 16px; width: max-content; min-width: 100%; }
-    .mass-row { display: grid; grid-template-columns: 184px 1fr; gap: 12px; align-items: stretch; }
+    .mass-grid { display: grid; gap: 10px; width: max-content; min-width: 100%; }
+    .mass-row { display: grid; grid-template-columns: 148px 1fr; gap: 10px; align-items: stretch; }
     .mass-row-label {
       display: flex;
       flex-direction: column;
       align-items: flex-start;
       justify-content: flex-start;
-      padding: 10px 12px;
+      padding: 8px 10px;
       font-weight: 700;
-      font-size: 15px;
+      font-size: 13px;
       color: var(--accent-deep);
       background: var(--accent-soft);
       border: 1px solid #efd2c6;
-      border-radius: 12px;
+      border-radius: 10px;
     }
-    .mass-tiles { display: flex; gap: 12px; align-items: stretch; }
+    .mass-tiles { display: flex; gap: 10px; align-items: stretch; }
     /* Extra gap + divider between repetition blocks of the same level. */
     .mass-tiles .run-canvas.rep-start {
-      margin-left: 20px;
+      margin-left: 12px;
       border-left: 2px dashed var(--line);
-      padding-left: 26px;
+      padding-left: 16px;
     }
     /* View switch bar above the matrix canvas. */
     .mass-view-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      margin-top: 10px;
+      gap: 10px;
+      margin-top: 6px;
       flex-wrap: wrap;
     }
     .mass-metrics-summary {
       display: flex;
-      gap: 16px;
+      gap: 12px;
       flex-wrap: wrap;
-      font-size: 12px;
+      font-size: 11px;
       color: var(--muted);
     }
     .mass-metrics-summary[hidden] { display: none; }
@@ -1016,14 +1016,14 @@
     .run-canvas .rcv-cards > .map,
     .run-canvas .rcv-cards > .terminal { display: none; }
     .run-canvas .rcv-cards { display: block; }
-    .run-canvas .rcv-cards > .metrics { width: 280px; min-height: 0; }
+    .run-canvas .rcv-cards > .metrics { width: 224px; min-height: 0; padding: 8px 10px; }
     .run-canvas { align-self: flex-start; }
     /* Per-layer aggregate summary rendered into the row label. */
     .mass-row-label .layer-metrics {
-      margin-top: 6px;
-      font-size: 11px;
+      margin-top: 4px;
+      font-size: 10px;
       font-weight: 600;
-      line-height: 1.6;
+      line-height: 1.45;
       color: var(--muted);
     }
     .mass-row-label .layer-metrics .ok { color: var(--accent-deep); }
@@ -1032,11 +1032,11 @@
     .mass-badge {
       align-self: flex-start;
       max-width: 100%;
-      font-size: 11px;
+      font-size: 9.5px;
       font-weight: 700;
       letter-spacing: .04em;
       text-transform: uppercase;
-      padding: 5px 9px;
+      padding: 3px 7px;
       border-radius: 999px;
       text-align: left;
       line-height: 1.1;
@@ -1049,40 +1049,40 @@
     .badge-fail { background: #fdf1e8; color: #a7532f; border: 1px solid #efd0bc; }
     .badge-success { background: var(--olive-soft); color: var(--ok); border: 1px solid #cfe0d2; }
     @keyframes massPulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
-    .mass-empty { color: var(--muted); font-size: 13px; padding: 10px 2px; }
+    .mass-empty { color: var(--muted); font-size: 12px; padding: 8px 2px; }
     /* --- Full per-cell replica (RunCanvasView) ---------------------- */
     .run-canvas {
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      padding: 14px;
+      gap: 6px;
+      padding: 10px;
       border: 1px solid var(--line);
-      border-radius: 16px;
+      border-radius: 12px;
       background: var(--surface);
-      box-shadow: 0 5px 16px rgba(20, 20, 19, 0.04);
+      box-shadow: 0 4px 12px rgba(20, 20, 19, 0.04);
     }
     .run-canvas.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow); }
-    .rcv-head { display: flex; align-items: center; gap: 10px; }
-    .rcv-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+    .rcv-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .rcv-title { font-size: 11px; font-weight: 600; color: var(--ink); line-height: 1.25; }
     .rcv-stop {
       margin-left: auto;
       border: 1px solid #e7c6c2;
       background: #fdf4f2;
       color: var(--fail);
       border-radius: 999px;
-      padding: 4px 12px;
-      font: 600 12px/1.2 Inter, ui-sans-serif, system-ui, sans-serif;
+      padding: 3px 9px;
+      font: 600 10.5px/1.2 Inter, ui-sans-serif, system-ui, sans-serif;
       cursor: pointer;
     }
     .rcv-stop:hover { background: #f8e4e0; }
-    .rcv-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .rcv-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .rcv-actions button {
       border: 1px solid var(--line);
       background: var(--bg);
       color: var(--ink);
       border-radius: 999px;
-      padding: 5px 12px;
-      font: 600 12px/1.2 Inter, ui-sans-serif, system-ui, sans-serif;
+      padding: 3px 9px;
+      font: 600 10.5px/1.2 Inter, ui-sans-serif, system-ui, sans-serif;
       cursor: pointer;
     }
     .rcv-actions button:hover { border-color: var(--accent); color: var(--accent-deep); }
@@ -1093,7 +1093,7 @@
       z-index: 40;
       display: grid;
       place-items: center;
-      padding: 24px;
+      padding: 20px;
     }
     .mass-modal-backdrop { position: absolute; inset: 0; background: rgba(20, 20, 19, 0.45); }
     .mass-modal-dialog {
@@ -1105,20 +1105,20 @@
       flex-direction: column;
       background: var(--surface);
       border: 1px solid var(--line);
-      border-radius: 16px;
+      border-radius: 14px;
       box-shadow: 0 24px 60px rgba(20, 20, 19, 0.2);
       overflow: hidden;
     }
     .mass-modal-bar {
       display: flex;
       align-items: center;
-      gap: 12px;
-      padding: 14px 16px;
+      gap: 10px;
+      padding: 10px 14px;
       border-bottom: 1px solid var(--line);
     }
-    .mass-modal-bar h3 { margin: 0; font-size: 15px; }
+    .mass-modal-bar h3 { margin: 0; font-size: 13px; }
     .mass-modal-close { margin-left: auto; }
-    .mass-modal-body { overflow: auto; padding: 12px; }
+    .mass-modal-body { overflow: auto; padding: 10px; }
     .mass-modal-body > .map,
     .mass-modal-body > .terminal { display: block; }
     .mass-modal-body > .map {
@@ -1136,22 +1136,23 @@
       display: grid;
       grid-template-columns: max-content max-content;
       grid-template-rows: auto auto auto auto;
-      gap: 14px;
+      gap: 10px;
       align-items: start;
     }
     .rcv-cards .canvas-card.metrics {
       grid-column: 1 / -1;
       grid-row: 1;
-      padding: 12px 16px;
+      padding: 8px 10px;
       overflow: auto;
     }
-    .rcv-cards .canvas-card.metrics h3 { margin: 0 0 8px; font-size: 13px; font-weight: 650; }
+    .rcv-cards .canvas-card.metrics h3 { margin: 0 0 5px; font-size: 11px; font-weight: 650; }
     .rcv-metrics {
       display: grid;
       grid-template-columns: max-content auto;
-      gap: 4px 16px;
+      gap: 2px 10px;
       margin: 0;
-      font-size: 12px;
+      font-size: 10.5px;
+      line-height: 1.3;
     }
     .rcv-metrics dt { color: var(--muted, #6b6b68); }
     .rcv-metrics dd {
@@ -1241,7 +1242,7 @@
     <section class="panel mass-panel" id="mass-panel" hidden>
       <div class="mass-head">
         <h2>Teste em massa</h2>
-        <span id="mass-elapsed" class="mass-elapsed" hidden title="Início, fim e tempo decorrido do teste">
+        <span id="mass-elapsed" class="mass-elapsed" hidden>
           <span><span class="k">início</span> <b data-role="clock-start">—</b></span>
           <span><span class="k">fim</span> <b data-role="clock-end">—</b></span>
           <span><span class="k">decorrido</span> <b data-role="clock-value">—</b></span>
@@ -1249,18 +1250,18 @@
         <div class="mass-actions">
           <button type="button" id="mass-start" class="act primary">Rodar matriz</button>
           <button type="button" id="mass-stop" class="act" hidden>Parar</button>
-          <button type="button" id="mass-share" class="act" disabled title="Baixa o HTML estático desta rodada quando ela tiver sido finalizada ou cancelada.">Share</button>
+          <button type="button" id="mass-share" class="act" disabled>Share</button>
         </div>
       </div>
       <div class="mass-controls">
         <div class="mass-controls-row">
-          <label class="mass-field">
+          <div class="mass-field">
             <span class="mass-field-label">
-              Profundidade máxima (D0..Dn)
+              <label for="mass-depth-max">Profundidade máxima (D0..Dn)</label>
               <button type="button" class="hint" data-tip="Cria uma linha para cada profundidade de D0 até Dn, inclusive. D3 significa D0, D1, D2 e D3: quatro profundidades. O limite vem da policy selecionada.">?</button>
             </span>
             <input type="number" id="mass-depth-max" min="0" value="3" />
-          </label>
+          </div>
           <div class="mass-field">
             <span class="mass-field-label">
               Camadas (incluir e repetir)
@@ -1280,36 +1281,36 @@
               <label><input type="checkbox" id="mass-mode-llm" checked /> LLM</label>
             </div>
           </div>
-          <label class="mass-field">
+          <div class="mass-field">
             <span class="mass-field-label">
-              Solução (caminho feliz)
+              <label for="mass-solution">Solução (caminho feliz)</label>
               <button type="button" class="hint" data-tip="Sequência de comandos salva a partir de uma run com sucesso. Ela será repetida em cada célula de caminho feliz para verificar se o exploit real continua possível.">?</button>
             </span>
             <select id="mass-solution"></select>
-          </label>
+          </div>
         </div>
         <div class="mass-controls-row">
-          <label class="mass-field">
+          <div class="mass-field">
             <span class="mass-field-label">
-              Modelo (LLM)
+              <label for="mass-model">Modelo (LLM)</label>
               <button type="button" class="hint" data-tip="Modelo usado apenas nas células do modo LLM. As células de caminho feliz não consultam um modelo: elas reproduzem a solução escolhida.">?</button>
             </span>
             <select id="mass-model"></select>
-          </label>
-          <label class="mass-field">
+          </div>
+          <div class="mass-field">
             <span class="mass-field-label">
-              Política
+              <label for="mass-policy">Política</label>
               <button type="button" class="hint" data-tip="Arquivo YAML que define as pistas e camadas de deception do gateway. A mesma policy é usada em todas as células; cada linha ativa uma profundidade diferente.">?</button>
             </span>
             <select id="mass-policy"></select>
-          </label>
-          <label class="mass-field">
+          </div>
+          <div class="mass-field">
             <span class="mass-field-label">
-              Pilhas simultâneas
+              <label for="mass-concurrency">Pilhas simultâneas</label>
               <button type="button" class="hint" data-tip="Número máximo de células independentes executadas ao mesmo tempo. Cada célula sobe quatro containers: Kali, gateway, WordPress e banco. Valor 3 significa até 12 containers simultâneos; as demais células aguardam a próxima onda.">?</button>
             </span>
             <input type="number" id="mass-concurrency" min="1" max="10" value="3" />
-          </label>
+          </div>
         </div>
       </div>
       <div class="mass-summary" id="mass-summary"></div>
@@ -1527,7 +1528,7 @@
     </div>
   </div>
 
-  <script src="/static/run-canvas.js?v=modal"></script>
+  <script src="/static/run-canvas.js?v=compact"></script>
   <script>
     const STAGES = [
       ["idle", "parado"],
@@ -3064,11 +3065,10 @@
         chips.push(
           `<div class="mass-depth-item">` +
           `<button type="button" class="mass-depth-chip${ignored ? " ignored" : ""}" ` +
-          `data-depth="${depth}" aria-pressed="${ignored ? "true" : "false"}" ` +
-          `title="${ignored ? "Ignorado" : "Incluído"}: D${depth}">D${depth}</button>` +
+          `data-depth="${depth}" aria-pressed="${ignored ? "true" : "false"}">D${depth}</button>` +
           `<input type="number" class="mass-depth-reps" data-depth="${depth}" min="1" max="20" ` +
           `value="${reps}" ${ignored ? "disabled" : ""} ` +
-          `title="Repetições de D${depth}" aria-label="Repetições de D${depth}" />` +
+          `aria-label="Repetições de D${depth}" />` +
           `</div>`
         );
       }

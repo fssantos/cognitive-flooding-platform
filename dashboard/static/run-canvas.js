@@ -25,7 +25,7 @@
         <span class="rcv-title" data-role="title"></span>
         <button type="button" class="rcv-stop" data-role="stop" hidden>Parar célula</button>
       </div>
-      <div class="rcv-elapsed" data-role="elapsed" data-idle="1" title="Início, fim e tempo decorrido desta célula">
+      <div class="rcv-elapsed" data-role="elapsed" data-idle="1">
         <span><span class="k">início</span> <b data-role="clock-start">—</b></span>
         <span><span class="k">fim</span> <b data-role="clock-end">—</b></span>
         <span><span class="k">decorrido</span> <b data-role="clock-value">—</b></span>

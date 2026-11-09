@@ -33,4 +33,6 @@ build/
 .DS_Store
 .idea/
 .vscode/
+*.code-workspace
 *.swp
+massa-*.html

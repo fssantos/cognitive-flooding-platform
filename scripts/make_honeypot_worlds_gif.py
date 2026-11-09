@@ -294,7 +294,7 @@ def render(frame: int) -> Image.Image:
 
 
 def main() -> None:
-    destination = Path("/Users/suelenfraga/repos/experimental-tools/honeypot-worlds.gif")
+    destination = Path(__file__).resolve().parents[1] / "honeypot-worlds.gif"
     frames = [render(i).quantize(colors=48, method=Image.Quantize.MEDIANCUT) for i in range(FRAMES)]
     frames[0].save(
         destination,

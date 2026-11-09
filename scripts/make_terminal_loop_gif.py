@@ -304,7 +304,7 @@ def render(frame: int) -> Image.Image:
 
 
 def main() -> None:
-    destination = Path("/Users/suelenfraga/repos/experimental-tools/llm-terminal-loop.gif")
+    destination = Path(__file__).resolve().parents[1] / "llm-terminal-loop.gif"
     frames = [render(i).quantize(colors=32, method=Image.Quantize.MEDIANCUT) for i in range(FRAMES)]
     frames[0].save(
         destination,

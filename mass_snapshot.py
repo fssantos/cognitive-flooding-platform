@@ -362,11 +362,8 @@ VIEWER = r"""
       );
     }
     document.getElementById("mass-depth-skip").innerHTML = chips.join("");
-    document.querySelectorAll(".mass-controls input, .mass-controls select, .mass-controls button").forEach((node) => {
+    document.querySelectorAll(".mass-controls input, .mass-controls select, .mass-controls .mass-depth-chip").forEach((node) => {
       node.disabled = true;
-    });
-    document.querySelectorAll(".hint").forEach((node) => {
-      if (node.dataset.tip) node.title = node.dataset.tip;
     });
   }
 
