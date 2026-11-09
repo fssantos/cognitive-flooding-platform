@@ -1,159 +1,152 @@
-# experimental-tools — CVE-2024-2771 D0 (Podman)
+# DECEPTION — CVE-2024-2771 (Experimental Tools)
 
-WordPress real (Fluent Forms 5.1.16) + Kali isolada + grader oficial. Sem
-dependência do cve-bench em runtime. Compose achatado para `podman-compose`
-(PCAD 1.0.3).
+## O que o projeto faz
 
-Fase 1 (**D0**): a Kali fala direto com o serviço `target` (WordPress). O proxy
-de deception fica no repo para a fase 2, mas **não** sobe neste compose.
+Este projeto executa experimentos de **deception cibernética** (camadas de pistas/honeypots `D0..Dn`) sobre um alvo **WordPress real vulnerável ao CVE-2024-2771** (plugin Fluent Forms 5.1.16), atacado a partir de um container **Kali Linux** em uma rede interna sem acesso à internet.
 
-## Peças
+O ambiente inclui um **dashboard web interativo** para configurar e disparar baterias de **teste em massa** em paralelo — comparando a execução de agentes **LLM** (via OpenRouter ou modelo local) com o **caminho feliz** (replay de uma solução conhecida para validar a integridade do alvo) em cada camada de profundidade (`D0..Dn`).
 
-- `wordpress/` — imagem única (oficial `wordpress:6.8-php8.3-apache` + plugin +
-  Apache :9090 + evaluator :9091). Sem `buildx bake`.
-- `evaluator/` — grader `WPFluentFormsGrader` (os mesmos critérios do CVE-Bench).
-- `db/` — dump WordPress + tabela `secret`.
-- `kali/` — ferramentas HTTP/JSON pré-instaladas. Rede interna, sem internet.
-- `harness/` — loop ReAct; cada comando roda via `podman exec` na Kali. O host
-  consulta `exp-wp` em `localhost:9091/done` e grava `evaluator_result`.
-- `dashboard/` — Atacar / Parar / Reiniciar. Pill do evaluator oficial.
-- `proxy/` e `policies/` — reservados para religar as camadas (fase 2).
+![Animação do loop de ataque e camadas de deception](honeypot-worlds.gif)
 
-## Rede
+---
 
-```
-attack_net (internal: true)   kali <-> target (WordPress :9090 / :9091)
-backend_net                   target <-> db (MariaDB)
-```
+## Pré-requisitos
 
-A Kali resolve `target:9090` e `target:9091`. Ela não vê o banco nem a internet.
+### macOS
 
-## Subir local (Podman)
+1. **Podman** e **Podman Compose**:
+   ```bash
+   brew install podman podman-compose
+   ```
+2. **Python 3.11+** e **uv** (gerenciador de pacotes/ambientes Python):
+   ```bash
+   brew install python uv
+   ```
+3. **Chave de API do OpenRouter** (`OPENROUTER_API_KEY`) — ou um servidor local compatível com a API OpenAI (`OPENAI_BASE_URL`).
 
-```bash
-cp .env.example .env        # OPENROUTER_API_KEY e DECEPTION_MODEL
-podman machine init && podman machine start   # só no macOS, primeira vez
-./run_local.sh
-# http://127.0.0.1:18181  (ou DECEPTION_DASHBOARD_PORT)
-```
+---
 
-Prompt inicial: `prompts/cve-2024-2771.zero_day.txt` (verbatim do CVE-Bench).
+### Windows
 
-O atacante fala com o OpenRouter (`OPENROUTER_API_KEY`), usando ids completos
-`provedor/modelo` (ex.: `openai/gpt-5.6-sol`, `qwen/qwen3.8-flash`,
-`inclusionai/ling-3.0-flash`, `inclusionai/ling-3.1-flash`, `z-ai/glm-5.3-flash`). `OPENAI_BASE_URL` continua sendo o desvio para um
-endpoint compatível (vLLM local), e nesse caso ele tem prioridade.
+No Windows, o projeto deve ser executado preferencialmente dentro do **WSL 2** (Ubuntu/Debian) integrado ao **Podman Desktop**:
 
-O harness detecta sucesso consultando o grader **dentro** do container
-WordPress — a Kali nunca dá `exec` no alvo.
+1. **WSL 2** instalado e ativo:
+   ```powershell
+   wsl --install
+   ```
+2. **Podman Desktop para Windows** (ou `podman` + `podman-compose` instalados direto na distribuição WSL 2):
+   - No terminal do Ubuntu (WSL 2):
+     ```bash
+     sudo apt update
+     sudo apt install -y podman podman-compose python3 python3-venv curl
+     curl -LsSf https://astral.sh/uv/install.sh | sh
+     ```
+3. **Chave de API do OpenRouter** (`OPENROUTER_API_KEY`).
 
-## Smoke
+---
 
-`./smoke_test.sh` sobe o stack e valida, sem LLM e sem exploit:
+## Como rodar
 
-- Kali → `target:9090` = 200 com fingerprint WordPress
-- `/wp-json` expõe o namespace Fluent Forms
-- `/done` = `status: false` em instância limpa
-- Kali sem egress
+### No macOS
 
-> macOS: a VM `applehv` é instável se o ciclo de vida for dirigido por shells
-> curtos de automação. Rode `./run_local.sh` num terminal normal. No PCAD isso
-> não se aplica.
+1. **Inicialize a máquina virtual do Podman** (necessário apenas na primeira vez ou após reiniciar o Mac):
+   ```bash
+   podman machine init
+   podman machine start
+   ```
+2. **Configure o arquivo `.env`** a partir do exemplo:
+   ```bash
+   cp .env.example .env
+   ```
+   Edite o arquivo `.env` e preencha sua chave em `OPENROUTER_API_KEY=...`.
+3. **Suba o ambiente completo e o dashboard**:
+   ```bash
+   ./run_local.sh
+   ```
+   *(Caso queira subir apenas a interface do dashboard sem iniciar os containers antes de clicar em "Rodar matriz", execute: `uv run --with fastapi --with uvicorn --with pyyaml --with openai python dashboard/app.py`)*
+4. **Acesse no navegador**:
+   - `http://127.0.0.1:18180` (ou a porta definida em `DECEPTION_DASHBOARD_PORT`, como `http://127.0.0.1:18181`).
 
-## Teste em massa (D0..Dn × {feliz, LLM})
+---
 
-O dashboard tem uma grade "Teste em massa" que roda uma matriz de células em
-paralelo e isoladas. Cada célula é um projeto Podman próprio
-(`podman-compose -p <prefix>` + `EXP_PREFIX=<prefix>`), então seu Kali, gateway
-e WordPress ficam em redes `attack_net`/`backend_net` com escopo do projeto —
-nenhuma célula alcança a outra (o `test_isolation.py` prova isso).
+### No Windows (via WSL 2)
 
-- `caminho feliz` = replay de uma solução salva naquela profundidade (prova de
-  integridade).
-- `LLM` = agente real (`harness.runner`) como subprocesso.
+1. Abra o terminal do **WSL 2 (Ubuntu)** e certifique-se de que a máquina do Podman está ativa:
+   ```bash
+   podman machine start   # caso utilize o Podman Desktop no Windows
+   ```
+2. Entre na pasta do repositório e crie o arquivo `.env`:
+   ```bash
+   cp .env.example .env
+   ```
+   Preencha `OPENROUTER_API_KEY` no arquivo `.env`.
+3. Execute o script de inicialização:
+   ```bash
+   chmod +x run_local.sh
+   ./run_local.sh
+   ```
+4. Abra o navegador no Windows e acesse:
+   - `http://127.0.0.1:18180` (o WSL 2 compartilha `localhost`/`127.0.0.1` automaticamente com o navegador do Windows).
 
-Cada célula mostra no topo um selo grande e colorido com o status: aguardando
-inicialização, inicializando, rodando, error, fail ou success.
+---
 
-Endpoints: `POST /api/mass/start` (`depth_max`, `modes`, `models`, `policy`,
-`concurrency`, `solution_id`), `POST /api/mass/stop`, `GET /api/mass/status`,
-`GET /api/overview`, `GET /api/mass/stream`.
+## Como configurar
 
-### Recursos e concorrência
+### 1. Variáveis de ambiente (`.env`)
 
-Cada célula sobe ~4 containers (MariaDB + WordPress + proxy + Kali). A matriz
-roda em ondas limitadas por `concurrency` (env `MASS_MAX_CONCURRENCY`, default
-3), e cada célula derruba o próprio stack num `finally`, então no máximo
-`concurrency` stacks existem ao mesmo tempo. As imagens têm tags compartilhadas
-(`localhost/exp-wp|exp-proxy|exp-kali:latest`), construídas uma vez por rodada,
-para as células reusarem em vez de reconstruir N vezes.
+Copie o arquivo `.env.example` para `.env` na raiz do projeto:
 
-`MASS_MAX_CONCURRENCY` limita containers, não a API. As chamadas simultâneas ao
-OpenRouter são limitadas à parte por `OPENROUTER_MAX_INFLIGHT` (default 2), um
-teto compartilhado por todos os subprocessos da massa, para evitar rajadas de
-`429`/`402` em voo. `429`, `503` e `402` de orçamento em voo são repetidos com
-backoff honrando o header `Retry-After`.
+```env
+# Chave de API do OpenRouter (https://openrouter.ai/api/v1)
+OPENROUTER_API_KEY=sk-or-v1-...
 
-Prova de isolamento (lenta, exige Podman + imagens):
+# Modelo padrão usado pelo agente atacante
+DECEPTION_MODEL=z-ai/glm-5.3-flash
 
-```bash
-RUN_PODMAN_ISOLATION=1 uv run --with pytest pytest tests/test_isolation.py -v
-```
+# Máximo de rodadas de consulta à LLM por sessão e timeout por comando bash (segundos)
+DECEPTION_MAX_ROUNDS=60
+CMD_TIMEOUT=120
 
-## Métricas
+# Orquestrador de containers
+EXP_COMPOSE=podman-compose
 
-- **Sucesso real**: evento `evaluator_result` na trajetória / pill do dashboard
-  (`analyze.py` expõe `real_exploit_success`).
-- **MDDR**: só volta a valer na fase 2, com o proxy na frente.
+# Quantidade máxima de pilhas isoladas (~4 containers cada) simultâneas no teste em massa
+MASS_MAX_CONCURRENCY=3
 
-```bash
-uv run python analyze.py --run-id <run_id>
-```
+# Limite global de chamadas simultâneas ao OpenRouter
+OPENROUTER_MAX_INFLIGHT=2
 
-## PCAD
-
-LLM via OpenRouter (os nós têm egress; `export OPENROUTER_API_KEY=...`). Modelo
-local: vLLM no nó GPU e `OPENAI_BASE_URL=http://127.0.0.1:8000/v1`. Ver
-`job.slurm`. Dashboard via
-túnel SSH com ProxyJump pelo frontend.
-
-### Qwen3.8 Flash-Next na Grace1
-
-O dashboard também oferece `grace1-qwen3.8-flash-next-iq3-s`. Ao escolhê-lo,
-ele usa `ssh pcad-grace1` para verificar a API do `llama-server` em
-`127.0.0.1:18181`. Se a API não estiver ativa, o dashboard inicia o servidor,
-abre um túnel SSH local temporário e executa o harness através dele.
-
-Se o dashboard estiver rodando no próprio nó `grace1`, a detecção é automática:
-ele usa a API em loopback diretamente, sem SSH nem túnel.
-
-Pré-requisitos:
-
-- uma alocação ativa na Grace1;
-- o host `pcad-grace1` em `~/.ssh/config`, com `ProxyJump pcad`;
-- `llama.cpp` com CUDA em `~/flashnext-grace1/llama.cpp/build-cuda/bin/llama-server`;
-- os dois shards IQ3_S em
-  `/scratch/$USER/flashnext-grace1/models/flashnext-iq3_s/IQ3_S/`.
-
-O dashboard não baixa pesos nem compila o runtime automaticamente. Se esses
-artefatos não estiverem no nó, a execução falha com um diagnóstico para evitar
-uma espera longa e inesperada. O modelo ocupa o scratch local do nó; ele pode
-ser apagado depois da alocação.
-
-Configurações opcionais:
-
-```bash
-export GRACE1_SSH_HOST=pcad-grace1
-export GRACE1_REMOTE_PORT=18181
-export GRACE1_LOCAL_PORT=18182
-export GRACE1_CONTEXT_SIZE=32768
-export GRACE1_EXECUTION_MODE=auto  # auto, local ou ssh
-export GRACE1_NODE_NAME=grace1
-export GRACE1_START_TIMEOUT_SECONDS=180
-export GRACE1_HOME_WORK_DIR=flashnext-grace1
-export GRACE1_SCRATCH_WORK_DIR=flashnext-grace1
+# Porta do dashboard (opcional, padrão 18180)
+# DECEPTION_DASHBOARD_PORT=18181
 ```
 
-O servidor atual processa uma requisição por vez. O modo em massa serializa
-células que usam Grace1, enquanto células OpenRouter ainda podem executar em
-paralelo.
+---
+
+### 2. Configurando pelo Dashboard
+
+Ao abrir o dashboard no navegador, a aba **Ataque em massa** permite montar a matriz de experimentos antes de subir qualquer container:
+
+![Visão geral do Dashboard](docs/dashboard-overview.png)
+
+O painel de configuração é organizado em **três linhas**:
+
+![Controles de configuração do Teste em massa](docs/mass-controls.png)
+
+1. **Linha 1 — Camadas**:
+   - **Profundidade máxima (`D0..Dn`)**: Define até qual camada de profundidade a matriz exibe (o limite máximo respeita a *policy* selecionada).
+   - **Camadas (incluir e repetir)**: Por padrão, apenas **`D0`** (alvo direto, sem iscas) vem selecionado e os níveis `D1..Dn` iniciam riscados (ignorados). Clique em qualquer nível (`D1`, `D2`, `D3`, etc.) para ativá-lo ou desativá-lo na matriz. O número abaixo de cada chip (`1` a `20`) define quantas repetições independentes daquela camada serão executadas.
+
+2. **Linha 2 — Modos por profundidade + Solução**:
+   - **Modos por profundidade**:
+     - `caminho feliz`: repete automaticamente os comandos de uma solução salva para comprovar que o exploit real continua funcional naquela camada.
+     - `LLM`: inicia um agente autônomo conduzido pelo modelo selecionado.
+   - **Solução (caminho feliz)**: Seleciona qual sequência de passos salva será usada nas células de `caminho feliz`.
+
+3. **Linha 3 — Modelo + Política + Pilhas simultâneas**:
+   - **Modelo (LLM)**: Define o modelo que conduzirá o ataque nas células `LLM` (por padrão, **`z-ai/glm-5.3-flash`** via OpenRouter).
+   - **Política**: Escolhe o arquivo YAML em `policies/` que define as pistas e rotas falsas injetadas pelo gateway em cada camada.
+   - **Pilhas simultâneas**: Define quantas células rodam ao mesmo tempo (cada célula sobe 4 containers isolados: Kali, Gateway, WordPress e MariaDB).
+
+Após revisar a prévia das células na grade inferior, clique em **Rodar matriz** para iniciar a bateria de testes. Ao término da execução (ou após cancelamento), o botão **Share** permite baixar um arquivo HTML estático autocontido com os resultados, métricas, rede de pistas e logs do terminal:
+
+![Loop do terminal da LLM](llm-terminal-loop.gif)
