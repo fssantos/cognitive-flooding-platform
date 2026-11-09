@@ -17,7 +17,10 @@ DASH_HOST="${DECEPTION_DASHBOARD_HOST:-127.0.0.1}"
 DASH_PORT="${DECEPTION_DASHBOARD_PORT:-18180}"
 
 echo "Building and starting the environment with: $COMPOSE"
-podman rm -f exp-stub exp-kali exp-proxy exp-wp exp-db >/dev/null 2>&1 || true
+mkdir -p logs
+for name in exp-stub exp-kali exp-proxy exp-wp exp-db; do
+  podman rm -f "$name" >/dev/null 2>&1 || true
+done
 $COMPOSE up -d --build
 
 echo "Waiting for kali -> target:9090 ..."

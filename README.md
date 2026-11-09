@@ -45,6 +45,23 @@ No Windows, o projeto deve ser executado preferencialmente dentro do **WSL 2** (
 
 ---
 
+### Linux (Ubuntu / Debian / Cluster HPC como PCAD)
+
+1. **Podman, Podman Compose e Python 3.11+**:
+   ```bash
+   sudo apt update
+   sudo apt install -y podman podman-compose python3 python3-venv curl lsof
+   ```
+2. **Ambiente Python (`.venv` ou `uv`)**:
+   - Você pode instalar o `uv` (`curl -LsSf https://astral.sh/uv/install.sh | sh`) **ou** usar diretamente `python3 -m venv .venv` (útil em clusters onde o `$HOME` é compartilhado entre arquiteturas diferentes, como `x86_64` e `aarch64`/Grace):
+     ```bash
+     python3 -m venv .venv
+     .venv/bin/pip install "fastapi>=0.115.0" "uvicorn>=0.32.0" "httpx>=0.27.0" "pyyaml>=6.0.2" "openai>=1.40.0"
+     ```
+3. **Chave de API do OpenRouter** (`OPENROUTER_API_KEY`).
+
+---
+
 ## Como rodar
 
 ### No macOS
@@ -87,6 +104,39 @@ No Windows, o projeto deve ser executado preferencialmente dentro do **WSL 2** (
    ```
 4. Abra o navegador no Windows e acesse:
    - `http://127.0.0.1:18180` (o WSL 2 compartilha `localhost`/`127.0.0.1` automaticamente com o navegador do Windows).
+
+---
+
+### No Linux (ou nó remoto como `grace1` no PCAD)
+
+1. Clone o repositório e entre na pasta:
+   ```bash
+   git clone git@github.com:fssantos/cognitive-flooding-platform.git
+   cd cognitive-flooding-platform
+   ```
+2. Crie o ambiente virtual Python e instale as dependências:
+   ```bash
+   python3 -m venv .venv
+   .venv/bin/pip install "fastapi>=0.115.0" "uvicorn>=0.32.0" "httpx>=0.27.0" "pyyaml>=6.0.2" "openai>=1.40.0"
+   ```
+   *(Se o `uv` já estiver instalado para a arquitetura do nó, você também pode rodar `uv sync`.)*
+3. Configure o `.env`:
+   ```bash
+   cp .env.example .env
+   ```
+   Edite `.env` e defina `OPENROUTER_API_KEY=...`.
+4. Suba os containers e o dashboard:
+   ```bash
+   ./run_local.sh
+   ```
+   *(No Linux nativo o Podman roda direto em modo rootless — **não** é necessário `podman machine init/start`.)*
+5. Acesse o dashboard:
+   - Localmente na máquina Linux: `http://127.0.0.1:18180`
+   - Se estiver em um nó remoto (ex.: `grace1` no PCAD), abra um túnel SSH na sua máquina local:
+     ```bash
+     ssh -L 18180:127.0.0.1:18180 pcad-grace1 -N
+     ```
+     e acesse `http://127.0.0.1:18180` no navegador.
 
 ---
 
