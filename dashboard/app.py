@@ -1438,7 +1438,7 @@ async def mass_preview(request: Request) -> JSONResponse:
         cells = mass_mod.build_cells(depths, modes, models, policy_name, repeats)
     except Exception as exc:  # noqa: BLE001
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
-    concurrency = _bounded_int(body.get("concurrency"), 3, 1, 10)
+    concurrency = mass_mod._concurrency(body.get("concurrency"))
     public_cells: list[dict[str, Any]] = []
     views: dict[str, Any] = {}
     snapshots_by_depth: dict[int, dict[str, Any]] = {}

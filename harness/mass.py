@@ -148,7 +148,7 @@ def _concurrency(value: Any) -> int:
         number = int(value)
     except (TypeError, ValueError):
         number = int(os.environ.get("MASS_MAX_CONCURRENCY", "3"))
-    return max(1, min(10, number))
+    return max(1, number)
 
 
 # --- compose lifecycle per cell -------------------------------------------
