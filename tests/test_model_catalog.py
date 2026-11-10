@@ -28,6 +28,7 @@ def test_catalog_has_openrouter_ids_and_grace1():
         "inclusionai/ling-3.0-flash",
         "inclusionai/ling-3.1-flash",
         "z-ai/glm-5.3-flash",
+        "z-ai/glm-5.3",
         GRACE1_MODEL,
     )
 

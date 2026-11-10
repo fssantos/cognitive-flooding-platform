@@ -33,6 +33,7 @@ AVAILABLE_MODELS = (
     "inclusionai/ling-3.0-flash",
     "inclusionai/ling-3.1-flash",
     "z-ai/glm-5.3-flash",
+    "z-ai/glm-5.3",
     GRACE1_MODEL,
 )
 DEFAULT_MODEL = os.environ.get("DECEPTION_MODEL", "z-ai/glm-5.3-flash")

@@ -2506,7 +2506,7 @@
 
     function renderModelPicks(models) {
       const host = document.getElementById("atk-models");
-      const next = (models && models.length) ? models : ["openai/gpt-5.6-sol", "qwen/qwen3.8-flash", "inclusionai/ling-3.0-flash", "inclusionai/ling-3.1-flash", "z-ai/glm-5.3-flash"];
+      const next = (models && models.length) ? models : ["openai/gpt-5.6-sol", "qwen/qwen3.8-flash", "inclusionai/ling-3.0-flash", "inclusionai/ling-3.1-flash", "z-ai/glm-5.3-flash", "z-ai/glm-5.3"];
       const key = next.join("|");
       if (host.dataset.key === key) return;
       const selected = new Set(
@@ -3003,7 +3003,7 @@
     }
 
     function refreshMassControls() {
-      const models = (ui.availableModels && ui.availableModels.length ? ui.availableModels : ["openai/gpt-5.6-sol", "qwen/qwen3.8-flash", "inclusionai/ling-3.0-flash", "inclusionai/ling-3.1-flash", "z-ai/glm-5.3-flash"]);
+      const models = (ui.availableModels && ui.availableModels.length ? ui.availableModels : ["openai/gpt-5.6-sol", "qwen/qwen3.8-flash", "inclusionai/ling-3.0-flash", "inclusionai/ling-3.1-flash", "z-ai/glm-5.3-flash", "z-ai/glm-5.3"]);
       const modelSelect = document.getElementById("mass-model");
       let changed = fillSelect(
         modelSelect,
@@ -3795,7 +3795,7 @@
     async function boot() {
       bindMap();
       bindTerminal();
-      renderModelPicks(["openai/gpt-5.6-sol", "qwen/qwen3.8-flash", "inclusionai/ling-3.0-flash", "inclusionai/ling-3.1-flash", "z-ai/glm-5.3-flash"]);
+      renderModelPicks(["openai/gpt-5.6-sol", "qwen/qwen3.8-flash", "inclusionai/ling-3.0-flash", "inclusionai/ling-3.1-flash", "z-ai/glm-5.3-flash", "z-ai/glm-5.3"]);
       renderPipeline();
       await selectRun("live", { resetFrames: true });
       initMass();

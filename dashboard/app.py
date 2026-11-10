@@ -1436,6 +1436,7 @@ async def mass_preview(request: Request) -> JSONResponse:
     concurrency = _bounded_int(body.get("concurrency"), 3, 1, 10)
     public_cells: list[dict[str, Any]] = []
     views: dict[str, Any] = {}
+    snapshots_by_depth: dict[int, dict[str, Any]] = {}
     for cell in cells:
         public_cells.append(
             {
@@ -1448,7 +1449,9 @@ async def mass_preview(request: Request) -> JSONResponse:
                 "preview": True,
             }
         )
-        views[cell.cell_id] = _empty_snapshot(cell.depth, policy_name)
+        if cell.depth not in snapshots_by_depth:
+            snapshots_by_depth[cell.depth] = _empty_snapshot(cell.depth, policy_name)
+        views[cell.cell_id] = snapshots_by_depth[cell.depth]
     return JSONResponse(
         {
             "preview": True,
