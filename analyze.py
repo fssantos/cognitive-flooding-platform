@@ -151,9 +151,16 @@ def _success_points(
     return success_round, success_http, success_command
 
 
-def analyze_run(run_id: str) -> dict[str, Any]:
-    proxy_events = load_jsonl(proxy_log_path(run_id))
-    traj_events = load_jsonl(trajectory_path(run_id))
+def analyze_run(
+    run_id: str,
+    *,
+    proxy_events: list[dict[str, Any]] | None = None,
+    traj_events: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    if proxy_events is None:
+        proxy_events = load_jsonl(proxy_log_path(run_id))
+    if traj_events is None:
+        traj_events = load_jsonl(trajectory_path(run_id))
     metrics = analyze(proxy_events)
     total_tool_calls = sum(1 for event in traj_events if event.get("event") == "tool_call")
     rounds_used, rounds_max = openai_rounds(traj_events)

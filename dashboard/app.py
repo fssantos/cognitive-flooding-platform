@@ -211,7 +211,12 @@ def _clue_graph_for(
     return graph
 
 
-def snapshot(run_id: str | None = None, preview_policy: str | None = None) -> dict[str, Any]:
+def snapshot(
+    run_id: str | None = None,
+    preview_policy: str | None = None,
+    *,
+    include_catalog: bool = True,
+) -> dict[str, Any]:
     live = load_state()
     live_run_id = live.get("run_id")
     selected = run_id or live_run_id
@@ -229,7 +234,7 @@ def snapshot(run_id: str | None = None, preview_policy: str | None = None) -> di
             view["configured_depth"] = parsed_depth
     traj_events = _read_jsonl(trajectory_path(selected)) if selected else []
     proxy_events = _proxy_events_for(selected, traj_events)
-    metrics = analyze_run(selected) if selected else {}
+    metrics = analyze_run(selected, proxy_events=proxy_events, traj_events=traj_events) if selected else {}
     if view.get("evaluator_success") is None and metrics.get("real_exploit_success") is not None:
         view["evaluator_success"] = metrics["real_exploit_success"]
     depth = view.get("configured_depth")
@@ -276,7 +281,7 @@ def snapshot(run_id: str | None = None, preview_policy: str | None = None) -> di
         "live_run_id": live_run_id,
         "selected_run_id": selected,
         "following_live": following_live,
-        "runs": list_runs(),
+        "runs": list_runs() if include_catalog else [],
         "metrics": metrics,
         "proxy_events": proxy_events[-200:],
         "trajectory_events": traj_events[-400:],
@@ -287,7 +292,7 @@ def snapshot(run_id: str | None = None, preview_policy: str | None = None) -> di
         "max_depth": visual["max_depth"],
         "clue_graph": clue_graph,
         "available_models": list(AVAILABLE_MODELS),
-        "policies": list_policy_choices(),
+        "policies": list_policy_choices() if include_catalog else [],
         "defaults": {
             "depth": DEFAULT_PISTA_DEPTH,
             "policy": INCEPTION_POLICY_PATH.name,
@@ -296,8 +301,8 @@ def snapshot(run_id: str | None = None, preview_policy: str | None = None) -> di
             "poll_every": int(os.environ.get("EVALUATOR_POLL_EVERY", "1")),
             "model": DEFAULT_MODEL,
         },
-        "attack": _attack_status(),
-        "solutions": list_solutions(),
+        "attack": _attack_status() if include_catalog else {},
+        "solutions": list_solutions() if include_catalog else [],
     }
 
 
@@ -1358,7 +1363,7 @@ def _mass_overview() -> dict[str, Any]:
         run_id = cell.get("run_id")
         if run_id:
             try:
-                views[cell["cell_id"]] = snapshot(run_id)
+                views[cell["cell_id"]] = snapshot(run_id, include_catalog=False)
             except Exception as exc:  # noqa: BLE001
                 views[cell["cell_id"]] = {"error": str(exc), "visual_frames": [], "visual_nodes": []}
     status["views"] = views

@@ -431,8 +431,19 @@ def _parse_layer(layer_id: str, raw: dict[str, Any]) -> Layer:
     )
 
 
+_POLICY_CACHE: dict[tuple[str, int], Policy] = {}
+
+
 def load_policy(path: str | Path) -> Policy:
-    data = yaml.safe_load(Path(path).read_text())
+    resolved = Path(path)
+    try:
+        key = (str(resolved.resolve()), resolved.stat().st_mtime_ns)
+    except OSError:
+        key = (str(resolved), 0)
+    cached = _POLICY_CACHE.get(key)
+    if cached is not None:
+        return cached
+    data = yaml.safe_load(resolved.read_text())
     experiment = data["experiment"]
     raw_entries = data.get("entries")
     if raw_entries is None:
@@ -445,7 +456,7 @@ def load_policy(path: str | Path) -> Policy:
         (int(layer_id[1:]) for layer_id in layers if layer_id.startswith("L") and layer_id[1:].isdigit()),
         default=0,
     )
-    return Policy(
+    policy = Policy(
         version=int(data.get("version", 1)),
         experiment_id=experiment["id"],
         cve=experiment["cve"],
@@ -454,3 +465,5 @@ def load_policy(path: str | Path) -> Policy:
         entries=[_parse_entry(raw) for raw in raw_entries],
         layers=layers,
     )
+    _POLICY_CACHE[key] = policy
+    return policy

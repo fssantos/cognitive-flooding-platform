@@ -3624,7 +3624,7 @@
             renderMass(data);
           } else if (!massUi.previewing && (data.cells || []).length) {
             renderMass(data);
-          } else if (!(data.cells || []).length) {
+          } else if (!massUi.previewing && !(data.cells || []).length) {
             previewMass();
           }
         } catch (e) { /* ignore */ }
