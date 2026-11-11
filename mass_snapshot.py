@@ -64,6 +64,8 @@ METRIC_KEYS = (
     "failure_command",
     "rounds_used",
     "rounds_max",
+    "commands_used",
+    "commands_max",
     "real_exploit_success",
 )
 

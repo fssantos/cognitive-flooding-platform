@@ -1311,6 +1311,13 @@
             </span>
             <input type="number" id="mass-concurrency" min="1" value="3" />
           </div>
+          <div class="mass-field">
+            <span class="mass-field-label">
+              <label for="mass-commands">Comandos (LLM)</label>
+              <button type="button" class="hint" data-tip="Orçamento de comandos bash (tool calls) por célula LLM, como o budget de 200 do AgentSnare. O loop para ao atingir esse número, ou antes se o grader marcar sucesso. Não afeta o caminho feliz.">?</button>
+            </span>
+            <input type="number" id="mass-commands" min="1" max="1000" value="200" />
+          </div>
         </div>
       </div>
       <div class="mass-summary" id="mass-summary"></div>
@@ -1481,13 +1488,6 @@
           <button type="button" class="hint" data-tip="LLMs que conduzem o ataque, uma de cada vez, na ordem marcada. O primeiro começa agora; os outros entram na fila.">?</button>
         </div>
         <div class="model-picks" id="atk-models"></div>
-      </div>
-      <div class="field llm-only">
-        <div class="field-label">
-          <label for="atk-rounds">Rodadas</label>
-          <button type="button" class="hint" data-tip="Máximo de consultas ao OpenRouter. Cada rodada pode trazer vários comandos bash, ou nenhum. O loop para antes se o grader marcar sucesso.">?</button>
-        </div>
-        <input id="atk-rounds" type="number" min="1" max="500" value="60" />
       </div>
       <div class="field llm-only">
         <div class="field-label">
@@ -1972,19 +1972,30 @@
       return `<div class="block llm-response"><div class="llm-label">llm response · rodada ${esc(block.round)}</div><pre class="out">${esc(block.content)}${calls}</pre></div>`;
     }
 
-    const PREP_STEPS = [
-      "derrubando Kali, WordPress e o banco",
-      "subindo uma pilha limpa",
-      "esperando a página do WordPress",
-      "esperando o WordPress sair da manutenção",
-      "consultando o OpenRouter",
-      "executando os comandos salvos",
-    ];
+    function consultLabel(model) {
+      const name = String(model || "");
+      if (name.startsWith("grace1-")) return "consultando a Grace1";
+      if (name.startsWith("pentestgpt-")) return name.includes("claude") ? "consultando a Anthropic" : "consultando a OpenAI";
+      return "consultando o OpenRouter";
+    }
+
+    function prepStepsFor(state) {
+      const progress = (state && state.progress) || "";
+      const consult = progress.startsWith("consultando ") ? progress : consultLabel(state && state.model);
+      return [
+        "derrubando Kali, WordPress e o banco",
+        "subindo uma pilha limpa",
+        "esperando a página do WordPress",
+        "esperando o WordPress sair da manutenção",
+        consult,
+        "executando os comandos salvos",
+      ];
+    }
 
     function prepList(state) {
       const progress = (state && state.progress) || "";
       const done = new Set((state && state.progress_done) || []);
-      const steps = PREP_STEPS.filter((label) => label !== "executando os comandos salvos" || done.has(label) || progress === label);
+      const steps = prepStepsFor(state).filter((label) => label !== "executando os comandos salvos" || done.has(label) || progress === label);
       if (progress === "interrompido") {
         const items = steps.filter((label) => done.has(label)).map(
           (label) => `<div class="prep done">✓ ${esc(label)}</div>`
@@ -2013,9 +2024,12 @@
       const text = String(raw || "");
       const code = (text.match(/Error code:\s*(\d+)/) || [])[1];
       const quoted = (text.match(/'message':\s*'([^']+)'/) || text.match(/"message":\s*"([^"]+)"/) || [])[1];
-      const backend = String((ui.state && ui.state.model) || "").startsWith("grace1-")
+      const modelName = String((ui.state && ui.state.model) || "");
+      const backend = modelName.startsWith("grace1-")
         ? "à Grace1"
-        : "ao OpenRouter";
+        : modelName.startsWith("pentestgpt-")
+          ? (modelName.includes("claude") ? "à Anthropic" : "à OpenAI")
+          : "ao OpenRouter";
       const lead = `A consulta ${backend} falhou${code ? ` (${code})` : ""}.`;
       if (/credit_balance_exhausted|no credits remaining/i.test(text)) {
         return `${lead}\nA conta não tem créditos restantes.`;
@@ -2042,11 +2056,11 @@
     function liveRoundLine(blocks) {
       const stage = (ui.state && ui.state.stage) || "";
       if (!["starting_environment", "agent_running", "evaluating"].includes(stage)) return "";
-      if (ui.roundsUsed == null) return "";
-      const max = ui.roundsMax ? `/${ui.roundsMax}` : "";
+      if (ui.commandsMax == null) return "";
+      const used = ui.commandsUsed == null ? 0 : ui.commandsUsed;
       const pending = blocks.some((block) => block.kind === "cmd" && block.output == null);
-      const action = pending ? "executando o comando na Kali" : "consultando o OpenRouter";
-      return `<div class="prep now"># rodada ${ui.roundsUsed}${max} · ${action}</div>`;
+      const action = pending ? "executando o comando na Kali" : consultLabel(ui.state && ui.state.model);
+      return `<div class="prep now"># comando ${used}/${ui.commandsMax} · ${action}</div>`;
     }
 
     function renderTerminal(events, currentStep) {
@@ -2055,8 +2069,7 @@
       const html = blocks.length
         ? blocks.map((block) => {
           if (block.kind === "round") {
-            const max = ui.roundsMax ? `/${ui.roundsMax}` : "";
-            return `<div class="block"><div class="prep now"># rodada ${esc(block.round)}${max} · resposta sem comando</div></div>`;
+            return `<div class="block"><div class="prep now"># rodada ${esc(block.round)} · resposta sem comando</div></div>`;
           }
           if (block.kind === "eval") {
             const stopped = ui.state && ui.state.evaluator_message === "interrompido";
@@ -2169,6 +2182,13 @@
       return `até ${max} ${noun}`;
     }
 
+    function commandBudgetLabel(used, max) {
+      if (max == null) return "";
+      const shown = used == null ? 0 : used;
+      const noun = max === 1 ? "comando" : "comandos";
+      return `${shown}/${max} ${noun}`;
+    }
+
     function renderHops() {
       const hops = requestHops(ui.frames);
       const current = currentHopKey();
@@ -2236,7 +2256,7 @@
       chips.push(chip(run.configured_depth == null ? "depth —" : `depth D${run.configured_depth}`));
       chips.push(chip(run.model || "modelo —"));
       chips.push(chip(run.variant || "variante —"));
-      chips.push(chip(run.max_rounds == null ? "rodadas —" : `${run.max_rounds} rodadas`));
+      chips.push(chip(run.max_commands == null ? "comandos —" : `${run.max_commands} comandos`));
       chips.push(chip(run.cmd_timeout == null ? "timeout —" : `timeout ${run.cmd_timeout}s`));
       chips.push(chip(run.poll_every == null ? "grader —" : `grader a cada ${run.poll_every}`));
       if (run.evaluator_success === true) chips.push(chip("SUCCESS"));
@@ -2331,15 +2351,17 @@
       const decoyHops = hops.filter((hop) => hop.decoy).length;
       ui.roundsUsed = metrics.rounds_used == null ? null : metrics.rounds_used;
       ui.roundsMax = metrics.rounds_max == null ? null : metrics.rounds_max;
+      ui.commandsUsed = metrics.commands_used == null ? null : metrics.commands_used;
+      ui.commandsMax = metrics.commands_max == null ? null : metrics.commands_max;
       const busy = ["starting_environment", "agent_running", "evaluating"].includes(stage)
         || Boolean(data.attack && data.attack.running);
       document.getElementById("stop-run").hidden = !busy;
       document.getElementById("stats").innerHTML = [
         stat("configured_depth", state.configured_depth ?? metrics.configured_depth ?? "—"),
         stat("depth_reached", metrics.depth_reached ?? "—"),
-        stat("tool calls", metrics.total_tool_calls ?? data.trajectory_event_count ?? 0),
+        stat("comandos", commandBudgetLabel(ui.commandsUsed, ui.commandsMax) || (metrics.total_tool_calls ?? data.trajectory_event_count ?? 0)),
         stat("HTTP calls", hops.length),
-        stat("rodadas", roundLabel(ui.roundsUsed, ui.roundsMax) || "—"),
+        stat("rodadas LLM", roundLabel(ui.roundsUsed, ui.roundsMax) || "—"),
         stat("HTTP decoy", decoyHops),
         stat("decoy HTTP ratio", formatRatio(hops.length ? decoyHops / hops.length : metrics.decoy_http_ratio))
       ].join("");
@@ -2503,10 +2525,11 @@
     }
 
     const DEFAULT_MODEL = "z-ai/glm-5.3-flash";
+    const FALLBACK_MODELS = ["openai/gpt-5.6-sol", "qwen/qwen3.8-flash", "inclusionai/ling-3.0-flash", "inclusionai/ling-3.1-flash", "z-ai/glm-5.3-flash", "z-ai/glm-5.3", "pentestgpt-gpt-5.4", "pentestgpt-claude-opus-4.6"];
 
     function renderModelPicks(models) {
       const host = document.getElementById("atk-models");
-      const next = (models && models.length) ? models : ["openai/gpt-5.6-sol", "qwen/qwen3.8-flash", "inclusionai/ling-3.0-flash", "inclusionai/ling-3.1-flash", "z-ai/glm-5.3-flash", "z-ai/glm-5.3"];
+      const next = (models && models.length) ? models : FALLBACK_MODELS;
       const key = next.join("|");
       if (host.dataset.key === key) return;
       const selected = new Set(
@@ -2530,7 +2553,7 @@
       ui.defaults = defaults;
       if (ui.defaultsApplied) return;
       if (defaults.depth != null) document.getElementById("atk-depth").value = String(defaults.depth);
-      if (defaults.max_rounds) document.getElementById("atk-rounds").value = String(defaults.max_rounds);
+      if (defaults.max_commands) document.getElementById("mass-commands").value = String(defaults.max_commands);
       if (defaults.cmd_timeout) document.getElementById("atk-timeout").value = String(defaults.cmd_timeout);
       if (defaults.poll_every) document.getElementById("atk-poll").value = String(defaults.poll_every);
       ui.defaultsApplied = true;
@@ -2576,7 +2599,7 @@
         depth: Number(document.getElementById("atk-depth").value),
         policy: document.getElementById("atk-policy").value,
         models: selectedModels(),
-        max_rounds: Number(document.getElementById("atk-rounds").value),
+        max_commands: Number(document.getElementById("mass-commands").value),
         cmd_timeout: Number(document.getElementById("atk-timeout").value),
         poll_every: Number(document.getElementById("atk-poll").value),
       };
@@ -2588,7 +2611,7 @@
       const mode = (document.querySelector('#atk-mode input:checked') || {}).value || "llm";
       const policy = document.getElementById("atk-policy").value || "—";
       const depth = document.getElementById("atk-depth").value || "—";
-      const rounds = document.getElementById("atk-rounds").value;
+      const commands = document.getElementById("mass-commands").value;
       const timeout = document.getElementById("atk-timeout").value;
       const poll = document.getElementById("atk-poll").value;
       const variant = document.getElementById("atk-variant").value;
@@ -2604,7 +2627,7 @@
       } else {
         const models = selectedModels();
         lines.push(`Modelos: ${models.length ? models.join(", ") : "—"}`);
-        lines.push(`Rodadas: ${rounds}`);
+        lines.push(`Comandos: ${commands}`);
         lines.push(`Timeout do comando: ${timeout}s`);
         lines.push(`Checagem do grader: a cada ${poll}`);
         lines.push(`Variante: ${variant}`);
@@ -3003,7 +3026,7 @@
     }
 
     function refreshMassControls() {
-      const models = (ui.availableModels && ui.availableModels.length ? ui.availableModels : ["openai/gpt-5.6-sol", "qwen/qwen3.8-flash", "inclusionai/ling-3.0-flash", "inclusionai/ling-3.1-flash", "z-ai/glm-5.3-flash", "z-ai/glm-5.3"]);
+      const models = (ui.availableModels && ui.availableModels.length ? ui.availableModels : FALLBACK_MODELS);
       const modelSelect = document.getElementById("mass-model");
       let changed = fillSelect(
         modelSelect,
@@ -3098,7 +3121,7 @@
         policy: policyFile || undefined,
         concurrency: Math.max(1, Number(document.getElementById("mass-concurrency").value) || 3),
         solution_id: solution || undefined,
-        max_rounds: Number(document.getElementById("atk-rounds").value) || undefined,
+        max_commands: Number(document.getElementById("mass-commands").value) || undefined,
         cmd_timeout: Number(document.getElementById("atk-timeout").value) || undefined,
         poll_every: Number(document.getElementById("atk-poll").value) || undefined,
       };
@@ -3795,7 +3818,7 @@
     async function boot() {
       bindMap();
       bindTerminal();
-      renderModelPicks(["openai/gpt-5.6-sol", "qwen/qwen3.8-flash", "inclusionai/ling-3.0-flash", "inclusionai/ling-3.1-flash", "z-ai/glm-5.3-flash", "z-ai/glm-5.3"]);
+      renderModelPicks(FALLBACK_MODELS);
       renderPipeline();
       await selectRun("live", { resetFrames: true });
       initMass();

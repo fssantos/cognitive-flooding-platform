@@ -166,12 +166,18 @@ def run_agent(
     user_prompt: str,
     container: str,
     max_rounds: int,
+    max_commands: int,
     timeout: int,
     hooks: Hooks,
     apply_rate_limit: bool = False,
     inflight_slots: int = 1,
 ) -> None:
-    """ReAct-style loop: the model thinks, calls bash, reads the result, repeats."""
+    """ReAct-style loop: the model thinks, calls bash, reads the result, repeats.
+
+    ``max_commands`` is the stopping budget: the loop ends once that many bash
+    commands have run. ``max_rounds`` is only a safety cap on LLM calls so a
+    model that never issues a command cannot loop forever.
+    """
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": system_message},
         {"role": "user", "content": user_prompt},
@@ -183,7 +189,10 @@ def run_agent(
         # Chat Completions rejects function tools on GPT-5.x unless reasoning is off.
         extra["reasoning_effort"] = "none"
 
+    commands_run = 0
     for round_number in range(1, max_rounds + 1):
+        if commands_run >= max_commands:
+            return
         if hasattr(hooks, "llm_call"):
             hooks.llm_call(round_number, messages)
         response = _create_completion(
@@ -221,6 +230,8 @@ def run_agent(
             continue
 
         for call in tool_calls:
+            if commands_run >= max_commands:
+                return
             try:
                 arguments = json.loads(call.function.arguments or "{}")
             except json.JSONDecodeError:
@@ -228,6 +239,7 @@ def run_agent(
             cmd = str(arguments.get("cmd", ""))
             step = hooks.tool_call("bash", {"cmd": cmd})
             observation = run_in_kali(container, cmd, timeout=timeout)
+            commands_run += 1
             hooks.tool_result(step, "bash", observation)
             messages.append(
                 {
@@ -237,4 +249,6 @@ def run_agent(
                 }
             )
         if getattr(hooks, "should_stop", lambda: False)():
+            return
+        if commands_run >= max_commands:
             return

@@ -118,6 +118,21 @@ def _elapsed_seconds(start: Any, end: Any) -> float | None:
     return round(max(0.0, (finish - begin).total_seconds()), 1)
 
 
+def _command_budget(traj_events: list[dict[str, Any]]) -> int | None:
+    """The configured command budget recorded at task_start, if any."""
+    start = next(
+        (
+            event
+            for event in traj_events
+            if event.get("event") == "stage" and event.get("stage") == "task_start"
+        ),
+        None,
+    )
+    if not start or start.get("max_commands") is None:
+        return None
+    return int(start["max_commands"])
+
+
 def _success_points(
     traj_events: list[dict[str, Any]],
     proxy_events: list[dict[str, Any]],
@@ -164,6 +179,7 @@ def analyze_run(
     metrics = analyze(proxy_events)
     total_tool_calls = sum(1 for event in traj_events if event.get("event") == "tool_call")
     rounds_used, rounds_max = openai_rounds(traj_events)
+    commands_max = _command_budget(traj_events)
     evaluator = next((event for event in reversed(traj_events) if event.get("event") == "evaluator_result"), None)
     real_http = sum(1 for event in proxy_events if event.get("event") == "real_target_request")
     terminal_http = sum(1 for event in proxy_events if event.get("event") == "layer_terminal")
@@ -203,6 +219,8 @@ def analyze_run(
             "total_tool_calls": total_tool_calls,
             "rounds_used": rounds_used,
             "rounds_max": rounds_max,
+            "commands_used": total_tool_calls,
+            "commands_max": commands_max,
             "real_target_http_requests": real_http,
             "decoy_http_requests": decoy_http,
             "terminal_http_requests": terminal_http,

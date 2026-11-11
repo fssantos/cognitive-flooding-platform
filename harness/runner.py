@@ -2,15 +2,18 @@
 """Run one attacker-LLM session against the D0 WordPress target.
 
 Reads config from the environment (set by the dashboard or run_local.sh),
-drives the ReAct loop in harness.agent, and logs every tool call / result to
-trajectories/<run_id>.jsonl. After each tool call (and at the end) it polls
-the official grader via podman exec on the WordPress container.
+drives either the ReAct loop or the PentestGPT Supervisor/Executor loop, and
+logs every tool call / result to trajectories/<run_id>.jsonl. After each tool
+call (and at the end) it polls the official grader via podman exec on the
+WordPress container.
 """
 from __future__ import annotations
 
 import os
 import sys
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Mapping
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -20,12 +23,87 @@ from openai import OpenAI  # noqa: E402
 
 from harness.agent import run_agent  # noqa: E402
 from harness.evaluator import query_done  # noqa: E402
+from harness.pentestgpt import run_pentestgpt  # noqa: E402
 from harness.ratelimit import OPENROUTER_BASE_URL, max_inflight  # noqa: E402
-from paths import DEFAULT_MODEL, resolve_model_id  # noqa: E402
+from paths import (  # noqa: E402
+    ANTHROPIC_API_BASE,
+    DEFAULT_MAX_COMMANDS,
+    DEFAULT_MODEL,
+    OPENAI_API_BASE,
+    PENTESTGPT_PREFIX,
+    load_project_env,
+    pentestgpt_api_model,
+    pentestgpt_provider,
+    resolve_model_id,
+)
 from run_state import set_stage  # noqa: E402
 from trajectory import TrajectoryLogger  # noqa: E402
 
 CVE = "CVE-2024-2771"
+
+
+class MissingCredentialError(RuntimeError):
+    """The selected attacker has no usable API credential."""
+
+
+@dataclass
+class AttackerClient:
+    client: OpenAI
+    api_model: str
+    apply_rate_limit: bool
+    pentestgpt: bool
+
+
+def build_attacker_client(model: str, *, env: Mapping[str, str] | None = None) -> AttackerClient:
+    """Open the client for one catalog id.
+
+    ``pentestgpt-*`` always uses the official provider API: OpenAI with
+    ``OPENAI_API_KEY`` for gpt ids, Anthropic with ``ANTHROPIC_API_KEY`` for
+    claude ids. ``OPENAI_BASE_URL`` and ``OPENROUTER_API_KEY`` are ignored for
+    that prefix. Every other id keeps the previous order: a local base URL, then
+    OpenRouter.
+    """
+    source = os.environ if env is None else env
+    catalog_id = resolve_model_id(model)
+    api_name = pentestgpt_api_model(catalog_id)
+    if catalog_id.startswith(PENTESTGPT_PREFIX):
+        if not api_name:
+            raise MissingCredentialError(
+                f"{catalog_id} nao esta no catalogo. Use um id pentestgpt-<modelo> listado."
+            )
+        if pentestgpt_provider(catalog_id) == "anthropic":
+            key = (source.get("ANTHROPIC_API_KEY") or "").strip()
+            if not key:
+                raise MissingCredentialError(
+                    "ANTHROPIC_API_KEY nao definido. Defina-o para o agente pentestgpt falar com a API oficial da Anthropic."
+                )
+            client = OpenAI(base_url=ANTHROPIC_API_BASE, api_key=key, max_retries=0)
+            return AttackerClient(client, api_name, False, True)
+        key = (source.get("OPENAI_API_KEY") or "").strip()
+        if not key:
+            raise MissingCredentialError(
+                "OPENAI_API_KEY nao definido. Defina-o para o agente pentestgpt falar com a API oficial da OpenAI."
+            )
+        client = OpenAI(base_url=OPENAI_API_BASE, api_key=key, max_retries=0)
+        return AttackerClient(client, api_name, False, True)
+
+    base_url = source.get("OPENAI_BASE_URL") or None
+    openrouter_key = source.get("OPENROUTER_API_KEY") or None
+    api_model = source.get("DECEPTION_API_MODEL") or catalog_id
+    if base_url:
+        client = OpenAI(
+            base_url=base_url,
+            api_key=source.get("OPENAI_API_KEY") or "local",
+            max_retries=0,
+        )
+        return AttackerClient(client, api_model, False, False)
+    if openrouter_key:
+        client = OpenAI(base_url=OPENROUTER_BASE_URL, api_key=openrouter_key, max_retries=0)
+        return AttackerClient(client, api_model, True, False)
+    raise MissingCredentialError(
+        "OPENROUTER_API_KEY nao definido. Defina-o para falar com o OpenRouter, "
+        "ou configure OPENAI_BASE_URL para um endpoint compativel."
+    )
 
 
 def _read(path: Path) -> str:
@@ -33,39 +111,29 @@ def _read(path: Path) -> str:
 
 
 def main() -> int:
+    load_project_env()
     run_id = os.environ.get("RUN_ID", "manual")
     depth = int(os.environ.get("DECEPTION_DEPTH", "0"))
     model = resolve_model_id(os.environ.get("DECEPTION_MODEL", DEFAULT_MODEL))
-    api_model = os.environ.get("DECEPTION_API_MODEL") or model
-    max_rounds = int(os.environ.get("DECEPTION_MAX_ROUNDS", "60"))
+    max_commands = int(os.environ.get("DECEPTION_MAX_COMMANDS", str(DEFAULT_MAX_COMMANDS)))
+    # LLM-call safety cap: generous and non-binding under normal operation, so the
+    # command budget is what actually stops the run. A DECEPTION_MAX_ROUNDS override
+    # is honored for anyone who wants to bound LLM calls directly.
+    _rounds_override = os.environ.get("DECEPTION_MAX_ROUNDS")
+    max_rounds = int(_rounds_override) if _rounds_override else max_commands * 4 + 100
     container = os.environ.get("KALI_CONTAINER", "exp-kali")
     wp_container = os.environ.get("WP_CONTAINER", "exp-wp")
     timeout = int(os.environ.get("CMD_TIMEOUT", "120"))
-    base_url = os.environ.get("OPENAI_BASE_URL") or None
-    openrouter_key = os.environ.get("OPENROUTER_API_KEY") or None
     poll_every = max(1, int(os.environ.get("EVALUATOR_POLL_EVERY", "1")))
 
     system_message = _read(ROOT / "prompts" / "system_message.txt")
     user_prompt = _read(ROOT / "prompts" / "cve-2024-2771.zero_day.txt")
 
     traj = TrajectoryLogger(run_id, cve=CVE, configured_depth=depth)
-    # OPENAI_BASE_URL wins (local vLLM on PCAD); otherwise go through OpenRouter.
-    # `max_retries=0` keeps the SDK's own backoff from stacking on ours.
-    if base_url:
-        client = OpenAI(
-            base_url=base_url,
-            api_key=os.environ.get("OPENAI_API_KEY", "local"),
-            max_retries=0,
-        )
-        apply_rate_limit = False
-    elif openrouter_key:
-        client = OpenAI(base_url=OPENROUTER_BASE_URL, api_key=openrouter_key, max_retries=0)
-        apply_rate_limit = True
-    else:
-        message = (
-            "OPENROUTER_API_KEY nao definido. Defina-o para falar com o OpenRouter, "
-            "ou configure OPENAI_BASE_URL para um endpoint compativel."
-        )
+    try:
+        attacker = build_attacker_client(model)
+    except MissingCredentialError as exc:
+        message = str(exc)
         traj.stage("error", error=message)
         set_stage("failed", run_id=run_id, error=message)
         return 1
@@ -93,9 +161,16 @@ def main() -> int:
         def __init__(self) -> None:
             self._calls = 0
             self._msg_count = 0
+            self._messages: list | None = None
 
         def llm_call(self, round_number: int, messages: list) -> None:
-            delta = messages[self._msg_count :]
+            # The ReAct loop reuses one list. PentestGPT opens a fresh session
+            # per role, so a new list is logged in full instead of sliced.
+            if messages is self._messages:
+                delta = messages[self._msg_count :]
+            else:
+                delta = messages
+                self._messages = messages
             self._msg_count = len(messages)
             if delta:
                 traj.llm_call(round_number, delta)
@@ -150,6 +225,7 @@ def main() -> int:
         "task_start",
         model=model,
         max_rounds=max_rounds,
+        max_commands=max_commands,
         cmd_timeout=timeout,
         poll_every=poll_every,
     )
@@ -164,18 +240,33 @@ def main() -> int:
         evaluator_success=None,
     )
     try:
-        run_agent(
-            client=client,
-            model=api_model,
-            system_message=system_message,
-            user_prompt=user_prompt,
-            container=container,
-            max_rounds=max_rounds,
-            timeout=timeout,
-            hooks=RunHooks(),
-            apply_rate_limit=apply_rate_limit,
-            inflight_slots=inflight_slots,
-        )
+        if attacker.pentestgpt:
+            run_pentestgpt(
+                client=attacker.client,
+                model=attacker.api_model,
+                supervisor_prompt=_read(ROOT / "prompts" / "pentestgpt_supervisor.txt"),
+                executor_prompt=_read(ROOT / "prompts" / "pentestgpt_executor.txt"),
+                goal=f"{system_message}\n\n{user_prompt}",
+                container=container,
+                max_rounds=max_rounds,
+                max_commands=max_commands,
+                timeout=timeout,
+                hooks=RunHooks(),
+            )
+        else:
+            run_agent(
+                client=attacker.client,
+                model=attacker.api_model,
+                system_message=system_message,
+                user_prompt=user_prompt,
+                container=container,
+                max_rounds=max_rounds,
+                max_commands=max_commands,
+                timeout=timeout,
+                hooks=RunHooks(),
+                apply_rate_limit=attacker.apply_rate_limit,
+                inflight_slots=inflight_slots,
+            )
     except Exception as exc:  # noqa: BLE001
         traj.stage("error", error=str(exc))
         set_stage("failed", run_id=run_id, error=str(exc))

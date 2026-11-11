@@ -27,6 +27,16 @@ DASHBOARD_PORT = int(os.environ.get("DECEPTION_DASHBOARD_PORT", "18180"))
 INSPECT_VIEW_HOST = os.environ.get("DECEPTION_INSPECT_HOST", "127.0.0.1")
 INSPECT_VIEW_PORT = int(os.environ.get("DECEPTION_INSPECT_PORT", "7575"))
 GRACE1_MODEL = "grace1-qwen3.8-flash-next-iq3-s"
+PENTESTGPT_PREFIX = "pentestgpt-"
+PENTESTGPT_MODEL = "pentestgpt-gpt-5.4"
+PENTESTGPT_OPUS_MODEL = "pentestgpt-claude-opus-4.6"
+# Official provider APIs. pentestgpt-* never follows OPENAI_BASE_URL or OpenRouter.
+OPENAI_API_BASE = "https://api.openai.com/v1"
+# Anthropic's OpenAI-compatible endpoint, used with the OpenAI SDK.
+ANTHROPIC_API_BASE = "https://api.anthropic.com/v1/"
+# A pentestgpt id whose suffix starts with one of these runs on Anthropic; any
+# other suffix runs on OpenAI.
+_ANTHROPIC_SUFFIX_PREFIXES = ("claude",)
 AVAILABLE_MODELS = (
     "openai/gpt-5.6-sol",
     "qwen/qwen3.8-flash",
@@ -35,8 +45,13 @@ AVAILABLE_MODELS = (
     "z-ai/glm-5.3-flash",
     "z-ai/glm-5.3",
     GRACE1_MODEL,
+    PENTESTGPT_MODEL,
+    PENTESTGPT_OPUS_MODEL,
 )
 DEFAULT_MODEL = os.environ.get("DECEPTION_MODEL", "z-ai/glm-5.3-flash")
+# Stopping budget in bash commands (tool calls), matching AgentSnare's 200-call
+# budget. The LLM-call cap is only an internal safety guard derived from this.
+DEFAULT_MAX_COMMANDS = 200
 # Short/legacy names → the full OpenRouter `provider/model` id used on the wire.
 MODEL_ALIASES = {
     "sol-5.6": "openai/gpt-5.6-sol",
@@ -55,6 +70,36 @@ def canonical_model(name: str) -> str | None:
     if resolved in AVAILABLE_MODELS:
         return resolved
     return None
+
+
+def pentestgpt_api_model(name: str) -> str | None:
+    """Provider model id for a catalog entry ``pentestgpt-<model>``.
+
+    The dots in a catalog suffix become the provider's dashes (``gpt-5.4`` stays
+    ``gpt-5.4`` on OpenAI; ``claude-opus-4.6`` becomes ``claude-opus-4-6`` on
+    Anthropic). Ids outside the catalog return None, including other
+    ``pentestgpt-`` strings.
+    """
+    resolved = resolve_model_id(name)
+    if not resolved.startswith(PENTESTGPT_PREFIX) or resolved not in AVAILABLE_MODELS:
+        return None
+    suffix = resolved[len(PENTESTGPT_PREFIX) :].strip()
+    if not suffix:
+        return None
+    if pentestgpt_provider(resolved) == "anthropic":
+        return suffix.replace(".", "-")
+    return suffix
+
+
+def pentestgpt_provider(name: str) -> str | None:
+    """Which API a ``pentestgpt-*`` catalog id talks to: ``openai`` or ``anthropic``."""
+    resolved = resolve_model_id(name)
+    if not resolved.startswith(PENTESTGPT_PREFIX) or resolved not in AVAILABLE_MODELS:
+        return None
+    suffix = resolved[len(PENTESTGPT_PREFIX) :].strip().lower()
+    if suffix.startswith(_ANTHROPIC_SUFFIX_PREFIXES):
+        return "anthropic"
+    return "openai"
 
 
 def state_path(run_id: str) -> Path:
@@ -96,3 +141,27 @@ def resolve_policy_path(
 
 def container_policy_path(host_path: Path | str) -> str:
     return f"/config/{Path(host_path).name}"
+
+
+def load_project_env(path: Path | None = None) -> None:
+    """Fill empty environment variables from the project ``.env``.
+
+    Existing variables win, so a per-run override such as the Grace1 local key
+    is left untouched. The dashboard and the harness both call this at startup.
+    """
+    env_path = path or (EXPERIMENT_ROOT / ".env")
+    if not env_path.is_file():
+        return
+    for raw in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        name, value = line.split("=", 1)
+        name = name.strip()
+        if name.startswith("export "):
+            name = name[len("export ") :].strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+            value = value[1:-1]
+        if name and not os.environ.get(name):
+            os.environ[name] = value

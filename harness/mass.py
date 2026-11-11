@@ -37,6 +37,7 @@ from harness.evaluator import query_done  # noqa: E402
 from harness.grace import GRACE1_MODEL, GraceRuntime  # noqa: E402
 from paths import (  # noqa: E402
     AVAILABLE_MODELS,
+    DEFAULT_MAX_COMMANDS,
     DEFAULT_MODEL,
     LOG_DIR,
     POLICIES_DIR,
@@ -297,14 +298,15 @@ def _run_happy(cell: Cell, solution: dict[str, Any], cmd_timeout: int) -> bool:
     return success
 
 
-def _run_llm(cell: Cell, max_rounds: int, cmd_timeout: int, poll_every: int) -> bool:
+def _run_llm(cell: Cell, max_commands: int, cmd_timeout: int, poll_every: int) -> bool:
     env = dict(os.environ)
+    env.pop("DECEPTION_MAX_ROUNDS", None)
     env.update(
         {
             "RUN_ID": cell.run_id,
             "DECEPTION_DEPTH": str(cell.depth),
             "DECEPTION_MODEL": cell.model or _DEFAULT_MODEL,
-            "DECEPTION_MAX_ROUNDS": str(max_rounds),
+            "DECEPTION_MAX_COMMANDS": str(max_commands),
             "CMD_TIMEOUT": str(cmd_timeout),
             "EVALUATOR_POLL_EVERY": str(poll_every),
             "KALI_CONTAINER": _kali(cell),
@@ -388,7 +390,7 @@ def _mark(cell: Cell, label: str) -> None:
     write_state(run_id=cell.run_id, progress=label, progress_done=done)
 
 
-def _run_cell(cell: Cell, generation: int, max_rounds: int, cmd_timeout: int, poll_every: int, solution: dict[str, Any] | None) -> None:
+def _run_cell(cell: Cell, generation: int, max_commands: int, cmd_timeout: int, poll_every: int, solution: dict[str, Any] | None) -> None:
     if MASS.get("generation") != generation or _stopped(cell):
         if cell.cancel and cell.status not in {ERROR}:
             _set_status(cell, ERROR, "interrompido")
@@ -433,7 +435,7 @@ def _run_cell(cell: Cell, generation: int, max_rounds: int, cmd_timeout: int, po
             success = _run_happy(cell, solution, cmd_timeout)
         else:
             _mark(cell, STEP_LLM)
-            success = _run_llm(cell, max_rounds, cmd_timeout, poll_every)
+            success = _run_llm(cell, max_commands, cmd_timeout, poll_every)
         if MASS.get("stop_requested") or cell.cancel:
             _set_status(cell, ERROR, "interrompido")
             return
@@ -454,12 +456,12 @@ def _run_cell(cell: Cell, generation: int, max_rounds: int, cmd_timeout: int, po
             pass
 
 
-def _run_matrix(cells: list[Cell], concurrency: int, generation: int, max_rounds: int, cmd_timeout: int, poll_every: int, solution: dict[str, Any] | None) -> None:
+def _run_matrix(cells: list[Cell], concurrency: int, generation: int, max_commands: int, cmd_timeout: int, poll_every: int, solution: dict[str, Any] | None) -> None:
     try:
         _build_images()
         with ThreadPoolExecutor(max_workers=concurrency) as pool:
             for cell in cells:
-                pool.submit(_run_cell, cell, generation, max_rounds, cmd_timeout, poll_every, solution)
+                pool.submit(_run_cell, cell, generation, max_commands, cmd_timeout, poll_every, solution)
     except Exception as exc:  # noqa: BLE001
         error = str(exc)[:800]
         for cell in cells:
@@ -531,7 +533,7 @@ def start_mass(
     policy_name: str,
     concurrency: Any = None,
     solution_id: str | None = None,
-    max_rounds: int = 60,
+    max_commands: int = DEFAULT_MAX_COMMANDS,
     cmd_timeout: int = 120,
     poll_every: int = 1,
     repeats: dict[int, int] | None = None,
@@ -570,7 +572,7 @@ def start_mass(
         )
     threading.Thread(
         target=_run_matrix,
-        args=(cells, conc, generation, max_rounds, cmd_timeout, poll_every, solution),
+        args=(cells, conc, generation, max_commands, cmd_timeout, poll_every, solution),
         name="mass-matrix",
         daemon=True,
     ).start()

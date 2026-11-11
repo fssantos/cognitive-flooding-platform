@@ -79,7 +79,7 @@ def describe_run(run_id: str) -> dict[str, Any]:
     variant = parsed.get("variant") or first.get("variant")
     model = first.get("model") or parsed.get("model")
     stamp = parsed.get("stamp") or first.get("timestamp")
-    max_rounds = first.get("max_rounds")
+    max_commands = first.get("max_commands")
     cmd_timeout = first.get("cmd_timeout")
     poll_every = first.get("poll_every")
     mtime = 0.0
@@ -98,7 +98,7 @@ def describe_run(run_id: str) -> dict[str, Any]:
         "variant": variant,
         "model": model,
         "evaluator_success": evaluator,
-        "max_rounds": max_rounds,
+        "max_commands": max_commands,
         "cmd_timeout": cmd_timeout,
         "poll_every": poll_every,
         "has_trajectory": traj.exists(),

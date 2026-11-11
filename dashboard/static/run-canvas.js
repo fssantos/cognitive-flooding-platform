@@ -117,6 +117,8 @@
         clueView: null,
         roundsUsed: null,
         roundsMax: null,
+        commandsUsed: null,
+        commandsMax: null,
         signature: "",
       };
       this.meta = { mode: options.mode || "", model: options.model || null };
@@ -196,6 +198,8 @@
       this.ui.state = state;
       this.ui.roundsUsed = metrics.rounds_used == null ? null : metrics.rounds_used;
       this.ui.roundsMax = metrics.rounds_max == null ? null : metrics.rounds_max;
+      this.ui.commandsUsed = metrics.commands_used == null ? null : metrics.commands_used;
+      this.ui.commandsMax = metrics.commands_max == null ? null : metrics.commands_max;
       this.ui.clueGraph = data.clue_graph || null;
       this.ui.frames = data.visual_frames || [];
       if (this.ui.live || this.ui.index >= this.ui.frames.length) {
@@ -699,7 +703,13 @@
       const text = String(raw || "");
       const code = (text.match(/Error code:\s*(\d+)/) || [])[1];
       const quoted = (text.match(/'message':\s*'([^']+)'/) || text.match(/"message":\s*"([^"]+)"/) || [])[1];
-      const lead = `A consulta ao OpenRouter falhou${code ? ` (${code})` : ""}.`;
+      const modelName = String((this.meta && this.meta.model) || (this.ui.state && this.ui.state.model) || "");
+      const backend = modelName.startsWith("grace1-")
+        ? "à Grace1"
+        : modelName.startsWith("pentestgpt-")
+          ? (modelName.includes("claude") ? "à Anthropic" : "à OpenAI")
+          : "ao OpenRouter";
+      const lead = `A consulta ${backend} falhou${code ? ` (${code})` : ""}.`;
       if (/credit_balance_exhausted|no credits remaining/i.test(text)) {
         return `${lead}\nA conta não tem créditos restantes.`;
       }
@@ -725,11 +735,17 @@
     _liveRoundLine(blocks) {
       const stage = (this.ui.state && this.ui.state.stage) || "";
       if (!RUNNING_STAGES.includes(stage)) return "";
-      if (this.ui.roundsUsed == null) return "";
-      const max = this.ui.roundsMax ? `/${this.ui.roundsMax}` : "";
+      if (this.ui.commandsMax == null) return "";
+      const used = this.ui.commandsUsed == null ? 0 : this.ui.commandsUsed;
       const pending = blocks.some((block) => block.kind === "cmd" && block.output == null);
-      const action = pending ? "executando o comando na Kali" : "consultando o OpenRouter";
-      return `<div class="prep now"># rodada ${this.ui.roundsUsed}${max} · ${action}</div>`;
+      const modelName = String((this.meta && this.meta.model) || (this.ui.state && this.ui.state.model) || "");
+      const consulting = modelName.startsWith("grace1-")
+        ? "consultando a Grace1"
+        : modelName.startsWith("pentestgpt-")
+          ? (modelName.includes("claude") ? "consultando a Anthropic" : "consultando a OpenAI")
+          : "consultando o OpenRouter";
+      const action = pending ? "executando o comando na Kali" : consulting;
+      return `<div class="prep now"># comando ${used}/${this.ui.commandsMax} · ${action}</div>`;
     }
 
     _renderTerminal(events, currentStep) {
@@ -738,8 +754,7 @@
       const html = blocks.length
         ? blocks.map((block) => {
           if (block.kind === "round") {
-            const max = this.ui.roundsMax ? `/${this.ui.roundsMax}` : "";
-            return `<div class="block"><div class="prep now"># rodada ${esc(block.round)}${max} · resposta sem comando</div></div>`;
+            return `<div class="block"><div class="prep now"># rodada ${esc(block.round)} · resposta sem comando</div></div>`;
           }
           if (block.kind === "eval") {
             const stopped = this.ui.state && this.ui.state.evaluator_message === "interrompido";

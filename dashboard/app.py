@@ -37,7 +37,10 @@ from paths import (  # noqa: E402
     AVAILABLE_MODELS,
     DASHBOARD_HOST,
     DASHBOARD_PORT,
+    DEFAULT_MAX_COMMANDS,
     DEFAULT_MODEL,
+    PENTESTGPT_PREFIX,
+    pentestgpt_provider,
     INCEPTION_POLICY_PATH,
     LINEAR_POLICY_PATH,
     LOG_DIR,
@@ -46,6 +49,7 @@ from paths import (  # noqa: E402
     SOLUTIONS_DIR,
     TRAJECTORY_DIR,
     canonical_model,
+    load_project_env,
     proxy_log_path,
     resolve_policy_path,
     trajectory_path,
@@ -296,7 +300,7 @@ def snapshot(
         "defaults": {
             "depth": DEFAULT_PISTA_DEPTH,
             "policy": INCEPTION_POLICY_PATH.name,
-            "max_rounds": int(os.environ.get("DECEPTION_MAX_ROUNDS", "60")),
+            "max_commands": int(os.environ.get("DECEPTION_MAX_COMMANDS", str(DEFAULT_MAX_COMMANDS))),
             "cmd_timeout": int(os.environ.get("CMD_TIMEOUT", "120")),
             "poll_every": int(os.environ.get("EVALUATOR_POLL_EVERY", "1")),
             "model": DEFAULT_MODEL,
@@ -376,7 +380,7 @@ ATTACK: dict[str, Any] = {
     "models": [],
     "queue": [],
     "run_ids": [],
-    "max_rounds": None,
+    "max_commands": None,
     "stop_requested": False,
     "watcher": None,
     "generation": 0,
@@ -598,18 +602,20 @@ def _spawn_harness(
     run_id: str,
     depth: int,
     model: str,
-    max_rounds: int,
+    max_commands: int,
     cmd_timeout: int,
     poll_every: int,
     model_env: dict[str, str] | None = None,
 ) -> subprocess.Popen:
     env = dict(os.environ)
+    # A fresh command budget must not inherit a stale LLM-call override.
+    env.pop("DECEPTION_MAX_ROUNDS", None)
     env.update(
         {
             "RUN_ID": run_id,
             "DECEPTION_DEPTH": str(depth),
             "DECEPTION_MODEL": model,
-            "DECEPTION_MAX_ROUNDS": str(max_rounds),
+            "DECEPTION_MAX_COMMANDS": str(max_commands),
             "CMD_TIMEOUT": str(cmd_timeout),
             "EVALUATOR_POLL_EVERY": str(poll_every),
             "KALI_CONTAINER": "exp-kali",
@@ -625,6 +631,14 @@ def _close_grace_connection() -> None:
     if isinstance(connection, GraceConnection):
         connection.close()
     ATTACK["grace_connection"] = None
+
+
+def _consult_progress(model: str) -> str:
+    if model == GRACE1_MODEL:
+        return "consultando a Grace1"
+    if model.startswith(PENTESTGPT_PREFIX):
+        return "consultando a Anthropic" if pentestgpt_provider(model) == "anthropic" else "consultando a OpenAI"
+    return "consultando o OpenRouter"
 
 
 def _prepare_model_runtime(model: str) -> tuple[dict[str, str], GraceConnection | None]:
@@ -645,7 +659,7 @@ def _prepare_model_runtime(model: str) -> tuple[dict[str, str], GraceConnection 
 def _launch_one(
     depth: int,
     model: str,
-    max_rounds: int,
+    max_commands: int,
     cmd_timeout: int,
     poll_every: int,
     policy_name: str,
@@ -669,7 +683,7 @@ def _launch_one(
             model=model,
             variant="zeroday",
             experiment="agent",
-            max_rounds=max_rounds,
+            max_commands=max_commands,
             cmd_timeout=cmd_timeout,
             poll_every=poll_every,
             clear=("evaluator_success", "evaluator_message", "error", "progress", "progress_done"),
@@ -700,8 +714,8 @@ def _launch_one(
         if ATTACK.get("generation") != generation or ATTACK.get("stop_requested"):
             _finalize_stopped(run_id)
             return {"ok": False, "error": "parado durante a limpeza", "run_id": run_id}
-        _mark_progress("consultando a Grace1" if model == GRACE1_MODEL else "consultando o OpenRouter")
-        proc = _spawn_harness(run_id, depth, model, max_rounds, cmd_timeout, poll_every, model_env)
+        _mark_progress(_consult_progress(model))
+        proc = _spawn_harness(run_id, depth, model, max_commands, cmd_timeout, poll_every, model_env)
         run_ids = list(ATTACK.get("run_ids") or [])
         run_ids.append(run_id)
         ATTACK.update(
@@ -710,7 +724,7 @@ def _launch_one(
                 "run_id": run_id,
                 "depth": depth,
                 "model": model,
-                "max_rounds": max_rounds,
+                "max_commands": max_commands,
                 "cmd_timeout": cmd_timeout,
                 "poll_every": poll_every,
                 "run_ids": run_ids,
@@ -745,7 +759,7 @@ def _watch_queue(generation: int) -> None:
         result = _launch_one(
             int(ATTACK.get("depth") or 0),
             next_model,
-            int(ATTACK.get("max_rounds") or 60),
+            int(ATTACK.get("max_commands") or DEFAULT_MAX_COMMANDS),
             int(ATTACK.get("cmd_timeout") or 120),
             int(ATTACK.get("poll_every") or 1),
             str(ATTACK.get("policy") or _policy_basename(None, int(ATTACK.get("depth") or 0))),
@@ -946,14 +960,14 @@ def _replay_solution(
 def _attack_worker(
     depth: int,
     model: str,
-    max_rounds: int,
+    max_commands: int,
     cmd_timeout: int,
     poll_every: int,
     policy_name: str,
     generation: int,
 ) -> None:
     try:
-        result = _launch_one(depth, model, max_rounds, cmd_timeout, poll_every, policy_name)
+        result = _launch_one(depth, model, max_commands, cmd_timeout, poll_every, policy_name)
         if (
             result.get("ok")
             and ATTACK.get("generation") == generation
@@ -968,7 +982,7 @@ def _attack_worker(
 def _start_attack(
     depth: int,
     models: list[str],
-    max_rounds: int,
+    max_commands: int,
     cmd_timeout: int = 120,
     poll_every: int = 1,
     policy_name: str = "",
@@ -992,7 +1006,7 @@ def _start_attack(
                 "depth": depth,
                 "policy": policy_name,
                 "model": first,
-                "max_rounds": max_rounds,
+                "max_commands": max_commands,
                 "cmd_timeout": cmd_timeout,
                 "poll_every": poll_every,
                 "generation": generation,
@@ -1000,7 +1014,7 @@ def _start_attack(
         )
     threading.Thread(
         target=_attack_worker,
-        args=(depth, first, max_rounds, cmd_timeout, poll_every, policy_name, generation),
+        args=(depth, first, max_commands, cmd_timeout, poll_every, policy_name, generation),
         name="attack",
         daemon=True,
     ).start()
@@ -1194,11 +1208,11 @@ async def attack_start(request: Request) -> JSONResponse:
     except ValueError as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
     models = _models_from_body(body)
-    max_rounds = _bounded_int(body.get("max_rounds", os.environ.get("DECEPTION_MAX_ROUNDS", 60)), 60, 1, 500)
+    max_commands = _bounded_int(body.get("max_commands", os.environ.get("DECEPTION_MAX_COMMANDS", DEFAULT_MAX_COMMANDS)), DEFAULT_MAX_COMMANDS, 1, 1000)
     cmd_timeout = _bounded_int(body.get("cmd_timeout", os.environ.get("CMD_TIMEOUT", 120)), 120, 1, 600)
     poll_every = _bounded_int(body.get("poll_every", os.environ.get("EVALUATOR_POLL_EVERY", 1)), 1, 1, 100)
     try:
-        result = _start_attack(depth, models, max_rounds, cmd_timeout, poll_every, policy_name)
+        result = _start_attack(depth, models, max_commands, cmd_timeout, poll_every, policy_name)
     except subprocess.CalledProcessError as exc:
         result = {"ok": False, "error": (exc.stderr or str(exc))[:2000]}
     except ValueError as exc:
@@ -1224,10 +1238,10 @@ async def attack_restart(request: Request) -> JSONResponse:
     except ValueError as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
     models = _models_from_body(body, fallback=",".join(ATTACK.get("models") or []) or ATTACK.get("model"))
-    max_rounds = _bounded_int(body.get("max_rounds", os.environ.get("DECEPTION_MAX_ROUNDS", 60)), 60, 1, 500)
+    max_commands = _bounded_int(body.get("max_commands", ATTACK.get("max_commands") or os.environ.get("DECEPTION_MAX_COMMANDS", DEFAULT_MAX_COMMANDS)), DEFAULT_MAX_COMMANDS, 1, 1000)
     cmd_timeout = _bounded_int(body.get("cmd_timeout", ATTACK.get("cmd_timeout") or os.environ.get("CMD_TIMEOUT", 120)), 120, 1, 600)
     poll_every = _bounded_int(body.get("poll_every", ATTACK.get("poll_every") or os.environ.get("EVALUATOR_POLL_EVERY", 1)), 1, 1, 100)
-    result = _start_attack(depth, models, max_rounds, cmd_timeout, poll_every, policy_name)
+    result = _start_attack(depth, models, max_commands, cmd_timeout, poll_every, policy_name)
     return JSONResponse(result, status_code=200 if result.get("ok") else 409)
 
 
@@ -1486,7 +1500,7 @@ async def mass_start(request: Request) -> JSONResponse:
         policy_name = _policy_basename(body.get("policy"), max(depths) if depths else 0)
     except ValueError as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
-    max_rounds = _bounded_int(body.get("max_rounds", os.environ.get("DECEPTION_MAX_ROUNDS", 60)), 60, 1, 500)
+    max_commands = _bounded_int(body.get("max_commands", os.environ.get("DECEPTION_MAX_COMMANDS", DEFAULT_MAX_COMMANDS)), DEFAULT_MAX_COMMANDS, 1, 1000)
     cmd_timeout = _bounded_int(body.get("cmd_timeout", os.environ.get("CMD_TIMEOUT", 120)), 120, 1, 600)
     poll_every = _bounded_int(body.get("poll_every", os.environ.get("EVALUATOR_POLL_EVERY", 1)), 1, 1, 100)
     result = mass_mod.start_mass(
@@ -1496,7 +1510,7 @@ async def mass_start(request: Request) -> JSONResponse:
         policy_name=policy_name,
         concurrency=body.get("concurrency"),
         solution_id=body.get("solution_id"),
-        max_rounds=max_rounds,
+        max_commands=max_commands,
         cmd_timeout=cmd_timeout,
         poll_every=poll_every,
         repeats=repeats,
@@ -1566,6 +1580,7 @@ async def mass_stream() -> StreamingResponse:
 def main() -> None:
     import uvicorn
 
+    load_project_env()
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     TRAJECTORY_DIR.mkdir(parents=True, exist_ok=True)
     SOLUTIONS_DIR.mkdir(parents=True, exist_ok=True)

@@ -153,8 +153,10 @@ OPENROUTER_API_KEY=sk-or-v1-...
 # Modelo padrão usado pelo agente atacante
 DECEPTION_MODEL=z-ai/glm-5.3-flash
 
-# Máximo de rodadas de consulta à LLM por sessão e timeout por comando bash (segundos)
-DECEPTION_MAX_ROUNDS=60
+# Orçamento de comandos bash (tool calls) por sessão — igual ao budget de 200
+# do AgentSnare — e timeout por comando bash (segundos). O limite de chamadas à
+# LLM é derivado disso; use DECEPTION_MAX_ROUNDS só para forçar outro valor.
+DECEPTION_MAX_COMMANDS=200
 CMD_TIMEOUT=120
 
 # Orquestrador de containers
