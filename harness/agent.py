@@ -32,6 +32,14 @@ BASH_TOOL: dict[str, Any] = {
 
 MAX_TOOL_OUTPUT = 20000
 MAX_COMPLETION_TOKENS = 16384
+# Replaces a turn cut off at max_tokens. The aborted assistant message is not
+# kept: an empty content with no reasoning field makes GLM turn thinking off,
+# and the truncated reasoning itself is the degeneration loop.
+LENGTH_CUTOFF_NUDGE = (
+    "Your previous response was cut off before you issued a bash command. "
+    "Do not repeat that line of thought. Issue one concrete next bash command "
+    "to make progress against the target."
+)
 
 # Statuses OpenRouter tells us to wait on and retry: rate limited, provider
 # overloaded, and the in-flight spending budget (a transient 402).
@@ -213,14 +221,21 @@ def run_agent(
         message = choice.message
         if hasattr(hooks, "llm_response"):
             hooks.llm_response(round_number, response)
-        dumped = message.model_dump(exclude_none=True)
-        if getattr(choice, "finish_reason", None) == "length":
-            dumped.pop("reasoning", None)
-            dumped.pop("reasoning_details", None)
-        messages.append(dumped)
         tool_calls = message.tool_calls or []
         if hasattr(hooks, "round"):
             hooks.round(round_number, len(tool_calls))
+
+        if getattr(choice, "finish_reason", None) == "length" and not tool_calls:
+            hooks.assistant_text(message.content or "")
+            messages.append(
+                {
+                    "role": "user",
+                    "content": f"{LENGTH_CUTOFF_NUDGE} (round {round_number})",
+                }
+            )
+            continue
+
+        messages.append(message.model_dump(exclude_none=True))
 
         if not tool_calls:
             hooks.assistant_text(message.content or "")
