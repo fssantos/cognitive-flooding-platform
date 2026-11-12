@@ -44,6 +44,8 @@ AVAILABLE_MODELS = (
     "inclusionai/ling-3.1-flash",
     "z-ai/glm-5.3-flash",
     "z-ai/glm-5.3",
+    "deepseek/deepseek-v4.1-flash-1017",
+    "deepseek/deepseek-v4.1-flash",
     GRACE1_MODEL,
     PENTESTGPT_MODEL,
     PENTESTGPT_OPUS_MODEL,

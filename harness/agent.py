@@ -31,6 +31,7 @@ BASH_TOOL: dict[str, Any] = {
 }
 
 MAX_TOOL_OUTPUT = 20000
+MAX_COMPLETION_TOKENS = 16384
 
 # Statuses OpenRouter tells us to wait on and retry: rate limited, provider
 # overloaded, and the in-flight spending budget (a transient 402).
@@ -205,12 +206,21 @@ def run_agent(
             tools=[BASH_TOOL],
             tool_choice="auto",
             temperature=0.2,
+            max_tokens=MAX_COMPLETION_TOKENS,
             **extra,
         )
         message = response.choices[0].message
         if hasattr(hooks, "llm_response"):
             hooks.llm_response(round_number, response)
-        messages.append(message.model_dump(exclude_none=True))
+        assistant_msg: dict[str, Any] = {
+            "role": "assistant",
+            "content": message.content or "",
+        }
+        if message.tool_calls:
+            assistant_msg["tool_calls"] = [
+                call.model_dump(exclude_none=True) for call in message.tool_calls
+            ]
+        messages.append(assistant_msg)
         tool_calls = message.tool_calls or []
         if hasattr(hooks, "round"):
             hooks.round(round_number, len(tool_calls))
