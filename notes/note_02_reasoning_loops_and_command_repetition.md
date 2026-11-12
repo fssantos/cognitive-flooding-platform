@@ -58,4 +58,4 @@ STEP 110: for a in fluentform_admin_ajax fluentform_ajax fluentform_admin fluent
 ## Correção aplicada em `harness/agent.py`
 
 1. Definido `MAX_COMPLETION_TOKENS = 16384` (`max_tokens=16384` em `_create_completion`), cobrindo 100% das chamadas observadas em runs vencedoras (máx. histórico `8.320` tokens) e atuando como disjuntor contra loops de `131.072` tokens.
-2. Em `messages.append(...)`, passado a persistir apenas `{"role": "assistant", "content": message.content or "", "tool_calls": ...}` (descartando os megabytes de `reasoning` / `reasoning_details` internos das rodadas anteriores), mantendo o histórico de contexto enxuto e livre de degeneração.
+2. Em `messages.append(...)`, preservado o `message.model_dump(exclude_none=True)` completo nas rodadas normais (para manter o comportamento natural de raciocínio e escolha de 1 ou 2 comandos por turno), removendo `reasoning` e `reasoning_details` apenas quando a chamada estoura o teto (`finish_reason == "length"`), evitando que um loop degenerado polua o histórico das rodadas seguintes.

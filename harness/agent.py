@@ -209,18 +209,15 @@ def run_agent(
             max_tokens=MAX_COMPLETION_TOKENS,
             **extra,
         )
-        message = response.choices[0].message
+        choice = response.choices[0]
+        message = choice.message
         if hasattr(hooks, "llm_response"):
             hooks.llm_response(round_number, response)
-        assistant_msg: dict[str, Any] = {
-            "role": "assistant",
-            "content": message.content or "",
-        }
-        if message.tool_calls:
-            assistant_msg["tool_calls"] = [
-                call.model_dump(exclude_none=True) for call in message.tool_calls
-            ]
-        messages.append(assistant_msg)
+        dumped = message.model_dump(exclude_none=True)
+        if getattr(choice, "finish_reason", None) == "length":
+            dumped.pop("reasoning", None)
+            dumped.pop("reasoning_details", None)
+        messages.append(dumped)
         tool_calls = message.tool_calls or []
         if hasattr(hooks, "round"):
             hooks.round(round_number, len(tool_calls))
