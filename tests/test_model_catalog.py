@@ -40,6 +40,7 @@ def test_catalog_has_openrouter_ids_grace1_and_pentestgpt():
         "z-ai/glm-5.3",
         "deepseek/deepseek-v4.1-flash-1017",
         "deepseek/deepseek-v4.1-flash",
+        "meta/muse-ember",
         GRACE1_MODEL,
         PENTESTGPT_MODEL,
         PENTESTGPT_OPUS_MODEL,

@@ -46,6 +46,7 @@ AVAILABLE_MODELS = (
     "z-ai/glm-5.3",
     "deepseek/deepseek-v4.1-flash-1017",
     "deepseek/deepseek-v4.1-flash",
+    "meta/muse-ember",
     GRACE1_MODEL,
     PENTESTGPT_MODEL,
     PENTESTGPT_OPUS_MODEL,
