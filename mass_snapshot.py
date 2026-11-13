@@ -67,6 +67,8 @@ METRIC_KEYS = (
     "commands_used",
     "commands_max",
     "real_exploit_success",
+    "openrouter_tokens",
+    "openrouter_cost_brl",
 )
 
 VIEWER = r"""
@@ -232,7 +234,7 @@ VIEWER = r"""
       if (views[cell.cell_id]) view.update(views[cell.cell_id]);
     });
     massUi.lastCells = cells;
-    renderMassMetrics(cells);
+    renderMassMetrics(cells, views);
     paintElapsed();
   }
 
@@ -263,7 +265,7 @@ VIEWER = r"""
     return result.state === "ok" ? `<span class="ok">✓</span>` : `<span class="bad">✗</span>`;
   }
 
-  function renderMassMetrics(cells) {
+  function renderMassMetrics(cells, views) {
     const llm = (cells || []).filter((cell) => cell.mode === "llm");
     const byDepth = new Map();
     llm.forEach((cell) => {
@@ -312,8 +314,9 @@ VIEWER = r"""
     const cveParts = [...byCve.entries()].map(
       ([cve, b]) => `<span>Success Rate ${esc(cve)}: <b>${pct(b.success, b.terminal)}</b></span>`
     );
+    const spend = window.formatOpenrouterSummary ? window.formatOpenrouterSummary(cells, views) : "";
     summaryEl.innerHTML = (cveParts.length ? cveParts.join("") : "") +
-      `<span>Success Rate global: <b>${pct(gSuccess, gTerminal)}</b></span>`;
+      `<span>Success Rate global: <b>${pct(gSuccess, gTerminal)}</b></span>` + spend;
   }
 
   function closeMassModal() {

@@ -18,6 +18,41 @@
     }[c]));
   }
 
+  function formatTokens(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return "—";
+    return Math.round(n).toLocaleString("pt-BR");
+  }
+
+  function formatBrl(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return "—";
+    const abs = Math.abs(n);
+    const digits = abs > 0 && abs < 0.01 ? 4 : 2;
+    return n.toLocaleString("pt-BR", {
+      style: "currency",
+      currency: "BRL",
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+  }
+
+  function formatOpenrouterSummary(cells, views) {
+    let tokens = 0;
+    let brl = 0;
+    let any = false;
+    (cells || []).forEach((cell) => {
+      const metrics = ((views || {})[cell.cell_id] || {}).metrics || {};
+      if (metrics.openrouter_cost_brl == null) return;
+      any = true;
+      tokens += Number(metrics.openrouter_tokens) || 0;
+      brl += Number(metrics.openrouter_cost_brl) || 0;
+    });
+    if (!any) return "";
+    return `<span>Tokens: <b>${formatTokens(tokens)}</b></span>` +
+      `<span>Custo: <b>${formatBrl(brl)}</b></span>`;
+  }
+
   function template(uid) {
     return `
       <div class="rcv-head">
@@ -242,6 +277,14 @@
       };
       const rows = [
         ["Chamadas a LLM", num(metrics.llm_calls)],
+      ];
+      if (metrics.openrouter_cost_brl != null) {
+        rows.push(
+          ["Tokens", formatTokens(metrics.openrouter_tokens)],
+          ["Custo", formatBrl(metrics.openrouter_cost_brl)],
+        );
+      }
+      rows.push(
         ["Comandos Linux", num(metrics.linux_commands)],
         ["Requests HTTP", num(metrics.http_requests)],
         ["Requests para o alvo", num(metrics.http_to_target)],
@@ -254,7 +297,7 @@
         ["Request HTTP da falha", num(metrics.failure_http)],
         ["Comando Linux do sucesso", num(metrics.success_command)],
         ["Comando Linux da falha", num(metrics.failure_command)],
-      ];
+      );
       this.el["metrics-list"].innerHTML = rows
         .map(([label, value]) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`)
         .join("");
@@ -821,4 +864,5 @@
   }
 
   window.RunCanvasView = RunCanvasView;
+  window.formatOpenrouterSummary = formatOpenrouterSummary;
 })();

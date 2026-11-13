@@ -107,4 +107,34 @@ assert(termB.includes("consultando o OpenRouter"), "llm prep shows OpenRouter st
 assert(termA.includes("✓ subindo a pilha isolada"), "done step marked ✓");
 assert(termA.includes("→ esperando a página do WordPress"), "current step marked →");
 
+// 8) OpenRouter cells show tokens and BRL. Happy-path cells do not.
+b.update({
+  state: { run_id: "run-d1", stage: "agent_running", configured_depth: 1, policy: "/config/x.yaml" },
+  metrics: { llm_calls: 2, openrouter_tokens: 1500, openrouter_cost_brl: 1.14 },
+  following_live: false,
+  visual_frames: [],
+  visual_nodes: [],
+  trajectory_events: [],
+  clue_graph: { nodes: [], edges: [] },
+});
+const metricsB = b.root.querySelector('[data-role="metrics-list"]').textContent;
+const metricsA = a.root.querySelector('[data-role="metrics-list"]').textContent;
+assert(metricsB.includes("Tokens"), "OpenRouter cell lists tokens");
+assert(metricsB.includes("Custo"), "OpenRouter cell lists cost");
+assert(metricsB.includes("R$"), "cost is shown in reais");
+assert(!metricsA.includes("Custo"), "happy cell hides cost");
+
+const summary = window.formatOpenrouterSummary(
+  [{ cell_id: "a" }, { cell_id: "b" }, { cell_id: "c" }],
+  {
+    a: { metrics: { openrouter_tokens: 1000, openrouter_cost_brl: 5.7 } },
+    b: { metrics: { openrouter_tokens: 500, openrouter_cost_brl: 1.14 } },
+    c: { metrics: {} },
+  },
+);
+assert(summary.includes("Tokens"), "round summary lists tokens");
+assert(summary.includes("Custo"), "round summary lists cost");
+assert(summary.includes("1.500") || summary.includes("1500"), "round tokens are the sum");
+assert(summary.includes("6,84") || summary.includes("6.84"), "round cost is the BRL sum");
+
 console.log("DOM TEST OK");

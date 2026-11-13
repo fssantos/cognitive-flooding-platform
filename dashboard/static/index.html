@@ -1528,7 +1528,7 @@
     </div>
   </div>
 
-  <script src="/static/run-canvas.js?v=compact"></script>
+  <script src="/static/run-canvas.js?v=spend"></script>
   <script>
     const STAGES = [
       ["idle", "parado"],
@@ -3493,7 +3493,7 @@
         }
       });
       massUi.lastCells = cells;
-      renderMassMetrics(cells);
+      renderMassMetrics(cells, views);
       paintElapsed();
     }
 
@@ -3531,7 +3531,7 @@
       return result.state === "ok" ? `<span class="ok">✓</span>` : `<span class="bad">✗</span>`;
     }
 
-    function renderMassMetrics(cells) {
+    function renderMassMetrics(cells, views) {
       const llm = (cells || []).filter((cell) => cell.mode === "llm");
       // Per-depth layer aggregates written into each row label.
       const byDepth = new Map();
@@ -3593,7 +3593,8 @@
           ([cve, b]) => `<span>Success Rate ${esc(cve)}: <b>${pct(b.success, b.terminal)}</b></span>`
         );
         const globalPart = `<span>Success Rate global: <b>${pct(gSuccess, gTerminal)}</b></span>`;
-        summaryEl.innerHTML = (cveParts.length ? cveParts.join("") : "") + globalPart;
+        const spend = window.formatOpenrouterSummary ? window.formatOpenrouterSummary(cells, views) : "";
+        summaryEl.innerHTML = (cveParts.length ? cveParts.join("") : "") + globalPart + spend;
       }
     }
 

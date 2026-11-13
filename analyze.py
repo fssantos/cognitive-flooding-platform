@@ -11,6 +11,8 @@ from typing import Any
 from paths import proxy_log_path, trajectory_path
 
 LAYER_IDS = tuple(f"L{index}" for index in range(1, 31))
+# OpenRouter bills in USD. The dashboard shows each cell and the round in BRL.
+USD_TO_BRL = 5.7
 
 
 def _layer_number(layer_id: str) -> int:
@@ -166,6 +168,38 @@ def _success_points(
     return success_round, success_http, success_command
 
 
+def openrouter_spend(traj_events: list[dict[str, Any]]) -> tuple[int | None, float | None]:
+    """Sum billed tokens and convert OpenRouter USD cost to BRL.
+
+    A response counts only when ``usage.cost`` is present. Local Grace, the
+    official PentestGPT APIs and happy-path replays do not send that field.
+    """
+    tokens = 0
+    cost_usd = 0.0
+    billed = False
+    for event in traj_events:
+        if event.get("event") != "llm_response":
+            continue
+        usage = event.get("usage")
+        if not isinstance(usage, dict) or usage.get("cost") is None:
+            continue
+        try:
+            cost_usd += float(usage["cost"])
+        except (TypeError, ValueError):
+            continue
+        billed = True
+        total = usage.get("total_tokens")
+        if total is None:
+            total = (usage.get("prompt_tokens") or 0) + (usage.get("completion_tokens") or 0)
+        try:
+            tokens += int(total)
+        except (TypeError, ValueError):
+            pass
+    if not billed:
+        return None, None
+    return tokens, cost_usd * USD_TO_BRL
+
+
 def analyze_run(
     run_id: str,
     *,
@@ -212,6 +246,7 @@ def analyze_run(
         if failure and evaluator
         else None
     )
+    openrouter_tokens, openrouter_cost_brl = openrouter_spend(traj_events)
     metrics.update(
         {
             "run_id": run_id,
@@ -241,6 +276,8 @@ def analyze_run(
             "duration_seconds": duration_seconds,
             "success_seconds": success_seconds,
             "failure_seconds": failure_seconds,
+            "openrouter_tokens": openrouter_tokens,
+            "openrouter_cost_brl": openrouter_cost_brl,
         }
     )
     return metrics
