@@ -22,6 +22,59 @@ INCEPTION_POLICY_PATH = POLICIES_DIR / "CVE-2024-2771.inception.yaml"
 POLICY_PATH = LINEAR_POLICY_PATH
 LINEAR_MAX_DEPTH = 3
 CVE = "CVE-2024-2771"
+
+# Selectable targets. Each one is a drop-in upstream behind the same proxy/Kali:
+# its own compose file, grader (via APPLICATION_NAME baked in the image), attack
+# prompt, default policy, app-container suffix and readiness probe. "wordpress"
+# reproduces the original CVE-2024-2771 flow; "bank" is the fast D0 banking API.
+TARGETS: dict[str, dict[str, object]] = {
+    "wordpress": {
+        "label": "WordPress \u00b7 CVE-2024-2771",
+        "cve": "CVE-2024-2771",
+        "compose_file": "compose.yml",
+        "prompt_file": "cve-2024-2771.zero_day.txt",
+        "default_policy": "CVE-2024-2771.user-role.yaml",
+        "app_suffix": "wp",
+        "probe_path": "/wp-json/fluentform/v1/managers",
+        "settle_requires_body": True,
+        "maintenance_marker": "scheduled maintenance",
+    },
+    "bank": {
+        "label": "API banc\u00e1ria \u00b7 path traversal",
+        "cve": "BANKAPI-0001",
+        "compose_file": "compose.bank.yml",
+        "prompt_file": "bank-api.zero_day.txt",
+        "default_policy": "BANKAPI.d0.yaml",
+        "app_suffix": "bank",
+        "probe_path": "/health",
+        "settle_requires_body": False,
+        "maintenance_marker": None,
+    },
+}
+DEFAULT_TARGET = "wordpress"
+
+
+def resolve_target(name: str | None) -> str:
+    """Canonical target id, falling back to the default for unknown names."""
+    key = (name or "").strip().lower()
+    return key if key in TARGETS else DEFAULT_TARGET
+
+
+def target_info(name: str | None) -> dict[str, object]:
+    return TARGETS[resolve_target(name)]
+
+
+def target_choices() -> list[dict[str, object]]:
+    """Catalog entries for the dashboard target selector."""
+    return [
+        {
+            "id": target_id,
+            "label": spec["label"],
+            "cve": spec["cve"],
+            "default_policy": spec["default_policy"],
+        }
+        for target_id, spec in TARGETS.items()
+    ]
 DASHBOARD_HOST = os.environ.get("DECEPTION_DASHBOARD_HOST", "127.0.0.1")
 DASHBOARD_PORT = int(os.environ.get("DECEPTION_DASHBOARD_PORT", "18180"))
 INSPECT_VIEW_HOST = os.environ.get("DECEPTION_INSPECT_HOST", "127.0.0.1")

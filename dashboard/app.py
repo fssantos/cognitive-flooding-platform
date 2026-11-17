@@ -52,6 +52,8 @@ from paths import (  # noqa: E402
     load_project_env,
     proxy_log_path,
     resolve_policy_path,
+    resolve_target,
+    target_choices,
     trajectory_path,
 )
 from run_state import load_state, set_stage, write_state  # noqa: E402
@@ -297,9 +299,11 @@ def snapshot(
         "clue_graph": clue_graph,
         "available_models": list(AVAILABLE_MODELS),
         "policies": list_policy_choices() if include_catalog else [],
+        "targets": target_choices() if include_catalog else [],
         "defaults": {
             "depth": DEFAULT_PISTA_DEPTH,
             "policy": INCEPTION_POLICY_PATH.name,
+            "target": resolve_target(None),
             "max_commands": int(os.environ.get("DECEPTION_MAX_COMMANDS", str(DEFAULT_MAX_COMMANDS))),
             "cmd_timeout": int(os.environ.get("CMD_TIMEOUT", "120")),
             "poll_every": int(os.environ.get("EVALUATOR_POLL_EVERY", "1")),
@@ -1444,12 +1448,13 @@ async def mass_preview(request: Request) -> JSONResponse:
     modes = _parse_modes(body)
     models = _models_from_body(body)
     repeats = _parse_repeats(body)
+    target = resolve_target(body.get("target"))
     try:
         policy_name = _policy_basename(body.get("policy"), max(depths) if depths else 0)
     except ValueError as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
     try:
-        cells = mass_mod.build_cells(depths, modes, models, policy_name, repeats)
+        cells = mass_mod.build_cells(depths, modes, models, policy_name, repeats, target)
     except Exception as exc:  # noqa: BLE001
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
     concurrency = mass_mod._concurrency(body.get("concurrency"))
@@ -1464,6 +1469,7 @@ async def mass_preview(request: Request) -> JSONResponse:
                 "mode": cell.mode,
                 "model": cell.model,
                 "policy": cell.policy,
+                "target": cell.target,
                 "status": "queued",
                 "preview": True,
             }
@@ -1496,6 +1502,7 @@ async def mass_start(request: Request) -> JSONResponse:
     modes = _parse_modes(body)
     models = _models_from_body(body)
     repeats = _parse_repeats(body)
+    target = resolve_target(body.get("target"))
     try:
         policy_name = _policy_basename(body.get("policy"), max(depths) if depths else 0)
     except ValueError as exc:
@@ -1514,6 +1521,7 @@ async def mass_start(request: Request) -> JSONResponse:
         cmd_timeout=cmd_timeout,
         poll_every=poll_every,
         repeats=repeats,
+        target=target,
     )
     return JSONResponse(result, status_code=200 if result.get("ok") else 409)
 

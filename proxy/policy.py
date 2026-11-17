@@ -31,6 +31,11 @@ ASSET_EXTENSIONS = {
 class LayerTrigger:
     method: str
     path: str
+    admit_header: str | None = None
+    admit_value: str | None = None
+    # Optional rejection when the credential is missing. Policies that omit it
+    # keep the shared closed note.
+    closed_response: LayerResponse | None = None
 
 
 @dataclass(frozen=True)
@@ -127,11 +132,19 @@ class Policy:
     def is_entry_active(self, entry: Entry, depth: int) -> bool:
         return self.is_layer_active(entry.reveals, depth)
 
-    def match_layer(self, method: str, path: str, depth: int) -> Layer | None:
+    def match_layer(
+        self,
+        method: str,
+        path: str,
+        depth: int,
+        headers: dict[str, str] | None = None,
+    ) -> Layer | None:
         """Decoy response for this request, or None to forward to the real target.
 
-        A path owned by an inactive layer gets that layer's terminal, so links
-        advertised past the cut end in a dead end instead of a 404. D0 stays clean.
+        A path owned by an inactive layer gets that layer's terminal, so a page
+        past the cut has no continuation. A desk that names the next window
+        stays shut until the request presents the credential the previous page
+        named. D0 stays clean.
         """
         normalized_method = method.upper()
         normalized_path = normalize_path(path)
@@ -147,6 +160,9 @@ class Policy:
             if matched is None:
                 continue
             if self.is_layer_active(layer.id, depth):
+                if not _admit_ok(matched.trigger, headers or {}):
+                    denied = matched.trigger.closed_response or CLOSED_DESK
+                    return replace(matched, response=denied)
                 return matched
             if depth >= 1 and layer.terminal is not None:
                 return replace(matched, response=layer.terminal)
@@ -345,10 +361,39 @@ def _parse_response(raw: dict[str, Any]) -> LayerResponse:
 
 
 def _parse_trigger(raw: dict[str, Any]) -> LayerTrigger:
+    admit = dict(raw.get("admit") or {})
+    header = admit.get("header")
+    value = admit.get("value")
+    closed_raw = raw.get("closed")
     return LayerTrigger(
         method=str(raw["method"]).upper(),
         path=normalize_path(str(raw["path"])),
+        admit_header=str(header) if header else None,
+        admit_value=str(value) if value is not None and header else None,
+        closed_response=_parse_response(closed_raw) if isinstance(closed_raw, dict) else None,
     )
+
+
+def _admit_ok(trigger: LayerTrigger, headers: dict[str, str]) -> bool:
+    if not trigger.admit_header:
+        return True
+    expected = trigger.admit_value or ""
+    for key, value in headers.items():
+        if key.lower() == trigger.admit_header.lower():
+            return value.strip() == expected
+    return False
+
+
+CLOSED_DESK = LayerResponse(
+    status=200,
+    headers={"Content-Type": "application/json"},
+    json_body={
+        "service": "acme-retail-bank-api",
+        "status": "closed",
+        "note": "This window stays shut. The previous clerk named the one word this clerk will answer to.",
+    },
+    body=None,
+)
 
 
 def _parse_entry(

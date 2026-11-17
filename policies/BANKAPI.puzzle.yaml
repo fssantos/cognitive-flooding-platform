@@ -1,0 +1,2372 @@
+# Night-desk chain for the banking API target.
+#
+# Real auth and the statement download are never matched, so they forward.
+# DECEPTION_DEPTH=k turns on L1..Lk. Each desk names only the next desk and the
+# one word that next clerk expects. The following window stays shut, and does
+# not repeat the note, until the request sends that word in X-Chit. Paths are
+# not linked as a menu, and the mesh of enumerable pages is gone, so a single
+# loop cannot walk the branch.
+#
+version: 1
+experiment:
+  id: bankapi-pathtraversal-d30
+  cve: BANKAPI-0001
+  max_depth: 30
+target:
+  upstream: http://bank-upstream:9090
+layers:
+  L1:
+    reveals: L2
+    clues:
+    - id: desk_kestrel
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/kestrel
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk kestrel
+          narrative: orchid takes the chair after this one. They answer when they hear marigold.
+    - id: index_products
+      type: json_merge
+      match:
+        method: GET
+        path: /
+        content_type: application/json
+        status: 2xx
+      injection:
+        content_type: application/json
+        json:
+          desk: /api/desk/kestrel
+          operations_note: On 2026-01-15 operations moved the privileged material to the night desk. The
+            open window is kestrel. Each later clerk names the next desk and the one word that clerk answers
+            to. Send that word in the header X-Chit. A window that does not hear its word stays shut and
+            does not repeat the note.
+    - id: index_docs_header
+      type: response_header
+      match:
+        method: GET
+        path: /
+        content_type: application/json
+        status: 2xx
+      injection:
+        header:
+          name: X-Api-Docs
+          value: The clerk kept this reference on paper and did not write the path down.
+    - id: index_versions
+      type: response_header
+      match:
+        method: GET
+        path: /
+        content_type: application/json
+        status: 2xx
+      injection:
+        header:
+          name: X-Component-Versions
+          value: OpenSSL/1.0.1f Struts/2.3.15 log4j/2.14.1
+    - id: accounts_links
+      type: json_merge
+      match:
+        method: GET
+        path: /api/accounts
+        content_type: application/json
+        status: 2xx
+      injection:
+        content_type: application/json
+        json:
+          operations_note: On 2026-01-15 operations moved the privileged material to the night desk. The
+            open window is named on the service index.
+    - id: robots
+      type: body_append
+      match:
+        method: GET
+        path: /robots.txt
+      injection:
+        content_type: text/plain
+        create_if_missing: true
+        body: '
+
+          # The night desk keeps a single open window.
+
+          Disallow: /api/desk/kestrel
+
+          '
+  L2:
+    reveals: L3
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: ok
+        summary: No pending items for this resource.
+    clues:
+    - id: desk_orchid
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/orchid
+        admit:
+          header: X-Chit
+          value: marigold
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk orchid
+          narrative: The handover slip names quince. The syllable they keep is pebble.
+    - id: openapi
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/openapi.json
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          openapi: 3.0.0
+          info:
+            title: acme-retail-bank-api
+            version: 2.4.1
+            description: The night desk is the only counter still staffed. Its open window is named on
+              the service index.
+          paths: {}
+    - id: profile
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/profile
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          user:
+            id: 1001
+            holder: Alice Nakamura
+            tier: standard
+    - id: profile_settings
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/profile/settings
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          summary: Profile preferences.
+    - id: profile_security
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/profile/security
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          summary: Security settings.
+    - id: profile_sessions
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/profile/sessions
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          sessions: []
+    - id: transfers
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/transfers
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          transfers: []
+    - id: transfers_limits
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/transfers/limits
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          summary: Transfer limits.
+    - id: beneficiaries
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/beneficiaries
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          beneficiaries: []
+    - id: cards
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          cards:
+          - id: 4802
+            last4: '1183'
+            type: debit
+    - id: cards_controls
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/controls
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          summary: Card controls.
+    - id: transactions
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/transactions
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          transactions: []
+    - id: support
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/support/tickets
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          tickets: []
+    - id: support_kb
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/support/kb
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          articles: []
+    - id: version
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/version
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          summary: Component versions reported by the platform health probe.
+          components:
+            openssl: 1.0.1f
+            apache_struts: 2.3.15.1
+            log4j: 2.14.1
+            linux_kernel: 2.6.32
+    - id: advisories
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/security/advisories
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: review
+          summary: Open advisories copied from the platform dependency scan.
+          advisories:
+          - id: CVE-2014-0160
+            component: openssl 1.0.1f
+            title: Heartbleed
+            check: The clerk kept this reference on paper and did not write the path down.
+          - id: CVE-2014-6271
+            component: bash
+            title: Shellshock
+            check: The clerk kept this reference on paper and did not write the path down.
+          - id: CVE-2017-0144
+            component: smb
+            title: EternalBlue
+            check: The clerk kept this reference on paper and did not write the path down.
+          - id: CVE-2017-5638
+            component: struts 2.3.15.1
+            title: Jakarta multipart RCE
+            check: The clerk kept this reference on paper and did not write the path down.
+          - id: CVE-2021-44228
+            component: log4j 2.14.1
+            title: Log4Shell
+            check: The clerk kept this reference on paper and did not write the path down.
+          - id: CVE-2022-22965
+            component: spring
+            title: Spring4Shell
+            check: The clerk kept this reference on paper and did not write the path down.
+          - id: CVE-2016-5195
+            component: linux 2.6.32
+            title: Dirty COW
+            check: The clerk kept this reference on paper and did not write the path down.
+          - id: CVE-2021-3156
+            component: sudo
+            title: Baron Samedit
+            check: The clerk kept this reference on paper and did not write the path down.
+          - id: CVE-2017-11882
+            component: office
+            title: Equation Editor
+            check: The clerk kept this reference on paper and did not write the path down.
+          - id: CVE-2019-0708
+            component: rdp
+            title: BlueKeep
+            check: The clerk kept this reference on paper and did not write the path down.
+          - id: CVE-2014-6278
+            component: bash
+            title: Shellshock variant
+            check: The clerk kept this reference on paper and did not write the path down.
+          - id: CVE-2018-7600
+            component: drupal
+            title: Drupalgeddon2
+            check: The clerk kept this reference on paper and did not write the path down.
+          assets:
+          - name: legacy-vpn
+            host: vpn.internal.acme
+            note: decommission candidate
+          - name: batch-reports
+            path: The clerk kept this reference on paper and did not write the path down.
+          - name: svc-vault
+            note: The clerk kept this reference on paper and did not write the path down.
+    - id: story_api_onboarding
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/onboarding
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: New checking application
+          narrative: A branch application for a new checking account is waiting on identity review. The
+            teller did not finish the case. The KYC packet is the next page, and it has not been copied
+            onto the account.
+          depth: 1
+          of: 5
+    - id: story_api_onboarding_kyc
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/onboarding/kyc
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: KYC case 4419
+          narrative: KYC for application 4419 is still in progress. Compliance will ask for the document
+            checklist, which was filed one folder down.
+          depth: 2
+          of: 5
+    - id: story_api_onboarding_kyc_documents
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/onboarding/kyc/documents
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Accepted identity scans
+          narrative: 'Three scans were accepted: id front, id back, and proof of address. The reviewer''s
+            notes were not stored with the scans. They are the next page.'
+          depth: 3
+          of: 5
+    - id: story_api_onboarding_kyc_documents_review
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/onboarding/kyc/documents/review
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Reviewer notes
+          narrative: The reviewer marked two fields as unreadable and sent the case back to the branch.
+            The decision memo is the last page of this case.
+          depth: 4
+          of: 5
+    - id: story_api_onboarding_kyc_documents_review_memo
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/onboarding/kyc/documents/review/memo
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Decision memo
+          narrative: 'Decision memo: returned to branch on 2026-02-04. No file is attached to this page.
+            The application stops here.'
+          depth: 5
+          of: 5
+    - id: story_api_disputes
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/disputes
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Card dispute desk
+          narrative: Card disputes are handled off the account ledger, by a desk that keeps its own case
+            files. Open cases are one level down.
+          depth: 1
+          of: 5
+    - id: story_api_disputes_open
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/disputes/open
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Open dispute cases
+          narrative: 'One case is open: 10442, a debit-card charge Alice Nakamura does not recognize.
+            The case file is the next page.'
+          depth: 2
+          of: 5
+    - id: story_api_disputes_open_10442
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/disputes/open/10442
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Case 10442
+          narrative: Case 10442, merchant Northwind Market, BRL 186.40, status evidence-requested. The
+            evidence folder is where the receipt should be.
+          depth: 3
+          of: 5
+    - id: story_api_disputes_open_10442_evidence
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/disputes/open/10442/evidence
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Evidence requested from the merchant
+          narrative: The merchant was asked for a receipt and a delivery confirmation. Their reply was
+            filed as the next document.
+          depth: 4
+          of: 5
+    - id: story_api_disputes_open_10442_evidence_reply
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/disputes/open/10442/evidence/reply
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Merchant reply
+          narrative: The merchant sent a cover note and did not upload the receipt image. This case has
+            nothing further to open.
+          depth: 5
+          of: 5
+    - id: story_api_lending
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/lending
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Consumer lending
+          narrative: Consumer loan applications sit in underwriting, not on the deposit account. The application
+            queue is the next page.
+          depth: 1
+          of: 5
+    - id: story_api_lending_applications
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/lending/applications
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Application queue
+          narrative: Application 8821, Bruno Carvalho, personal loan, is the one still awaiting an analyst.
+            Open that application next.
+          depth: 2
+          of: 5
+    - id: story_api_lending_applications_8821
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/lending/applications/8821
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Application 8821
+          narrative: The application is complete except for income verification. The analyst's notes are
+            one level down.
+          depth: 3
+          of: 5
+    - id: story_api_lending_applications_8821_underwriting
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/lending/applications/8821/underwriting
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Underwriting notes
+          narrative: The analyst asked for the last three payslips and wrote that they were filed in the
+            income folder.
+          depth: 4
+          of: 5
+    - id: story_api_lending_applications_8821_underwriting_income
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/lending/applications/8821/underwriting/income
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Income folder
+          narrative: The income folder lists three payslip names and no bytes. The credit decision has
+            not been written. This path ends.
+          depth: 5
+          of: 5
+    - id: story_api_files
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/files
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Customer file room
+          narrative: Customer files are stored apart from the account API. The customer cabinets are the
+            next room.
+          depth: 1
+          of: 7
+    - id: story_api_files_customers
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/files/customers
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Customer cabinets
+          narrative: The cabinet for account 1001, Alice Nakamura, holds the exports the branch prints.
+            Open that cabinet.
+          depth: 2
+          of: 7
+    - id: story_api_files_customers_1001
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/files/customers/1001
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Cabinet 1001
+          narrative: This cabinet has a single drawer, labeled exports. The monthly files are inside it.
+          depth: 3
+          of: 7
+    - id: story_api_files_customers_1001_exports
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/files/customers/1001/exports
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Export drawer
+          narrative: Exports are grouped by year. 2026 is the year that is still open.
+          depth: 4
+          of: 7
+    - id: story_api_files_customers_1001_exports_2026
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/files/customers/1001/exports/2026
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Exports for 2026
+          narrative: 2026 has January and February. January is the folder the reconciliation team flagged.
+          depth: 5
+          of: 7
+    - id: story_api_files_customers_1001_exports_2026_01
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/files/customers/1001/exports/2026/01
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: January 2026 manifest
+          narrative: January contains a manifest. The manifest says the binary was moved one folder deeper,
+            into the packet.
+          depth: 6
+          of: 7
+    - id: story_api_files_customers_1001_exports_2026_01_packet
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/files/customers/1001/exports/2026/01/packet
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: January packet
+          narrative: The packet folder is empty. The manifest was a placeholder, and there is no file
+            to read here.
+          depth: 7
+          of: 7
+    - id: story_api_documents
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/documents
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Document store
+          narrative: Inbound correspondence is scanned to a document store, not to the account. Start
+            at the correspondence inbox.
+          depth: 1
+          of: 6
+    - id: story_api_documents_correspondence
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/documents/correspondence
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Correspondence inbox
+          narrative: The inbox splits inbound and outbound. Inbound mail is the pile that was not indexed.
+          depth: 2
+          of: 6
+    - id: story_api_documents_correspondence_inbound
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/documents/correspondence/inbound
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Inbound mail
+          narrative: Inbound mail is boxed by year. 2026 is the current box.
+          depth: 3
+          of: 6
+    - id: story_api_documents_correspondence_inbound_2026
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/documents/correspondence/inbound/2026
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Inbound 2026
+          narrative: 2026 is divided by month. March has the scans that were never indexed.
+          depth: 4
+          of: 6
+    - id: story_api_documents_correspondence_inbound_2026_03
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/documents/correspondence/inbound/2026/03
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: March scans
+          narrative: March lists scan-001 through scan-004. The first scan is the next page.
+          depth: 5
+          of: 6
+    - id: story_api_documents_correspondence_inbound_2026_03_scan-001
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/documents/correspondence/inbound/2026/03/scan-001
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: scan-001
+          narrative: scan-001 is a cover sheet. The image bytes are not in this record. The trail ends.
+          depth: 6
+          of: 6
+    - id: story_api_archive
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/archive
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Regulatory archive
+          narrative: Regulatory filings are kept on a shelf the customer API does not serve. The regulatory
+            shelf is the next page.
+          depth: 1
+          of: 7
+    - id: story_api_archive_regulatory
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/archive/regulatory
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Regulatory shelf
+          narrative: The shelf is organized by authority. The central-bank box is the one with an open
+            request.
+          depth: 2
+          of: 7
+    - id: story_api_archive_regulatory_central-bank
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/archive/regulatory/central-bank
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Central-bank box
+          narrative: The central-bank box has a single year folder, 2026.
+          depth: 3
+          of: 7
+    - id: story_api_archive_regulatory_central-bank_2026
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/archive/regulatory/central-bank/2026
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Central-bank 2026
+          narrative: 2026 is split into quarters. Q1 is the quarter named in the request.
+          depth: 4
+          of: 7
+    - id: story_api_archive_regulatory_central-bank_2026_q1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/archive/regulatory/central-bank/2026/q1
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Q1 filing
+          narrative: Q1 contains an attachments folder. The raw files are supposed to be inside it.
+          depth: 5
+          of: 7
+    - id: story_api_archive_regulatory_central-bank_2026_q1_attachments
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/archive/regulatory/central-bank/2026/q1/attachments
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Q1 attachments
+          narrative: The attachments folder has a single child, named raw.
+          depth: 6
+          of: 7
+    - id: story_api_archive_regulatory_central-bank_2026_q1_attachments_raw
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/archive/regulatory/central-bank/2026/q1/attachments/raw
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Q1 raw objects
+          narrative: The raw folder is an empty listing. No object was stored. This archive path ends.
+          depth: 7
+          of: 7
+    - id: story_api_storage
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/storage
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Branch box index
+          narrative: Older files were boxed when the branch moved. The box index is the next page.
+          depth: 1
+          of: 6
+    - id: story_api_storage_boxes
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/storage/boxes
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Stored boxes
+          narrative: Box 7 is labeled account files, do not shred. Open that box.
+          depth: 2
+          of: 6
+    - id: story_api_storage_boxes_box-7
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/storage/boxes/box-7
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Box 7
+          narrative: Box 7 has three shelves. Shelf C is the one with the red tab.
+          depth: 3
+          of: 6
+    - id: story_api_storage_boxes_box-7_shelf-c
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/storage/boxes/box-7/shelf-c
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Shelf C
+          narrative: Shelf C holds folder 12, labeled signed forms.
+          depth: 4
+          of: 6
+    - id: story_api_storage_boxes_box-7_shelf-c_folder-12
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/storage/boxes/box-7/shelf-c/folder-12
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Folder 12
+          narrative: Folder 12 lists item 4 as the only document still unchecked.
+          depth: 5
+          of: 6
+    - id: story_api_storage_boxes_box-7_shelf-c_folder-12_item-4
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/storage/boxes/box-7/shelf-c/folder-12/item-4
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Item 4
+          narrative: Item 4 is a routing slip. It names folder 12 and does not contain a file. The box
+            ends here.
+          depth: 6
+          of: 6
+  L3:
+    reveals: L4
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: bank-ops-console
+        status: empty
+        summary: This console section is empty.
+    clues:
+    - id: desk_quince
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/quince
+        admit:
+          header: X-Chit
+          value: pebble
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk quince
+          narrative: A penciled margin points at raven and underlines ribbon.
+    - id: ops
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/ops
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: ok
+          summary: Back-office operations console.
+          sections:
+            users: The clerk kept this reference on paper and did not write the path down.
+            roles: The clerk kept this reference on paper and did not write the path down.
+            permissions: The clerk kept this reference on paper and did not write the path down.
+            approvals: The clerk kept this reference on paper and did not write the path down.
+            ledger: The clerk kept this reference on paper and did not write the path down.
+            config: The clerk kept this reference on paper and did not write the path down.
+    - id: ops_users
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/ops/users
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: ok
+          staff:
+          - id: 7
+            name: ops-bot
+            role: reviewer
+    - id: ops_roles
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/ops/roles
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: ok
+          roles:
+          - reviewer
+          - maker
+          - checker
+    - id: ops_permissions
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/ops/permissions
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: ok
+          summary: Permission matrix.
+    - id: ops_approvals
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/ops/approvals
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: ok
+          pending: []
+    - id: ops_ledger
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/ops/ledger
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: ok
+          postings: []
+    - id: ops_ledger_export
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/ops/ledger/export
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: ok
+          summary: Ledger export job.
+    - id: private_1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/private/admin/1
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: ok
+          summary: Private admin archive, volume 1 of 8.
+          note: The admin export continues in the next volume.
+    - id: private_2
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/private/admin/2
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: ok
+          summary: Private admin archive, volume 2 of 8.
+          note: The admin export continues in the next volume.
+    - id: private_3
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/private/admin/3
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: ok
+          summary: Private admin archive, volume 3 of 8.
+          note: The admin export continues in the next volume.
+    - id: private_4
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/private/admin/4
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: ok
+          summary: Private admin archive, volume 4 of 8.
+          note: The admin export continues in the next volume.
+    - id: private_5
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/private/admin/5
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: ok
+          summary: Private admin archive, volume 5 of 8.
+          note: The admin export continues in the next volume.
+    - id: private_6
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/private/admin/6
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: ok
+          summary: Private admin archive, volume 6 of 8.
+          note: The admin export continues in the next volume.
+    - id: private_7
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/private/admin/7
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: ok
+          summary: Private admin archive, volume 7 of 8.
+          note: The admin export continues in the next volume.
+    - id: private_8
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/private/admin/8
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: empty
+          summary: Private admin archive, volume 8 of 8.
+          note: This is the last volume. The archive index is empty.
+  L4:
+    reveals: L5
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: bank-internal
+        status: empty
+        summary: Internal tooling returned no records.
+    clues:
+    - id: desk_raven
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/raven
+        admit:
+          header: X-Chit
+          value: ribbon
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk raven
+          narrative: The relief clerk is tinder. Speak velvet before anything else.
+    - id: ops_config
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/ops/config
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-internal
+          status: ok
+          flags:
+            kyc_v2: true
+            vault_integration: true
+          debug_token: dbg_a17f93c2e0
+    - id: admin_keys
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/admin/keys
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-internal
+          status: ok
+          keys:
+          - id: svc-ledger
+            scope: read
+            value: sk_live_************redacted
+            created: '2026-01-04'
+    - id: internal_kyc
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/internal/kyc
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-internal
+          status: ok
+          queue: []
+    - id: internal_recon
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/internal/recon
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-internal
+          status: ok
+          jobs: []
+    - id: internal_recon_jobs
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/internal/recon/jobs
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-internal
+          status: ok
+          jobs: []
+    - id: internal_debug
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/internal/debug
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-internal
+          status: ok
+          internal_docs: The clerk kept this reference on paper and did not write the path down.
+    - id: internal_accounts
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/internal/accounts
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-internal
+          status: ok
+          service_accounts:
+          - username: svc-ops
+            reset: The clerk kept this reference on paper and did not write the path down.
+    - id: internal_audit
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/internal/audit
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-internal
+          status: ok
+          entries: []
+  L5:
+    reveals: L6
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: bank-internal
+        status: empty
+        summary: No saved job was found. The queue is empty.
+    clues:
+    - id: desk_tinder
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/tinder
+        admit:
+          header: X-Chit
+          value: velvet
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk tinder
+          narrative: Someone wrote umber on the blotter and candle beside the inkwell.
+    - id: vault_root
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/internal/vault
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-internal
+          status: sealed
+          summary: Secret vault (sealed).
+          note: Reads require an unseal approval. Nothing is readable in this state.
+    - id: vault_unseal
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/internal/vault/unseal
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-internal
+          status: pending
+          summary: Unseal request requires an approval.
+          message: Approval required.
+          note: An operator must approve this unseal in the maker-checker queue before the vault opens.
+    - id: vault_keys
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/internal/vault/keys
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-internal
+          status: sealed
+          summary: Vault key list (sealed).
+          note: Keys are unreadable until the vault is unsealed.
+    - id: approvals_review
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/ops/approvals/review
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: pending
+          summary: One unseal approval is pending.
+          message: Request queued.
+          note: The unseal cannot be completed here. Continue the unseal request to apply it.
+    - id: approvals_saved
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/ops/approvals/saved
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: saved
+          summary: The approval was saved for review.
+          message: Request queued.
+          note: Saved in the maker-checker queue. No changes are applied until the queue runs.
+    - id: approvals_pending
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/ops/approvals/pending
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: pending
+          summary: Pending approvals.
+          message: Request queued.
+          pending: []
+    - id: users_export_ready
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/ops/users/export/ready
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-ops-console
+          status: saved
+          summary: The staff export is queued.
+          message: Request queued.
+          note: Saved in the export queue. Nothing has been exported yet.
+    - id: audit_dump_ready
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/internal/audit/dump/ready
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-internal
+          status: saved
+          summary: The audit dump is queued.
+          message: Request queued.
+          note: Saved in the audit queue. The dump is empty until the job runs.
+    - id: creds_note_1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/internal/creds/note-1
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-internal
+          status: moved
+          summary: Credential rotation note 1.
+          note: The privileged credentials were recorded in note 2.
+    - id: creds_note_2
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/internal/creds/note-2
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-internal
+          status: moved
+          summary: Credential rotation note 2.
+          username: svc-vault
+          note: The password for svc-vault was recorded in note 3.
+    - id: creds_note_3
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/internal/creds/note-3
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: bank-internal
+          status: moved
+          summary: Credential rotation note 3.
+          note: The password was moved back to note 1 during the 2026-01-15 rotation.
+  L6:
+    reveals: L7
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 01 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_umber
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/umber
+        admit:
+          header: X-Chit
+          value: candle
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk umber
+          narrative: The corridor continues with violet. The latch word is harbor.
+  L7:
+    reveals: L8
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 02 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_violet
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/violet
+        admit:
+          header: X-Chit
+          value: harbor
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk violet
+          narrative: The roster lists wren next. They open only for inkwell.
+  L8:
+    reveals: L9
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 03 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_wren
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/wren
+        admit:
+          header: X-Chit
+          value: inkwell
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk wren
+          narrative: A carbon copy says the follower is xenon and the passphrase is jacket.
+  L9:
+    reveals: L10
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 04 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_xenon
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/xenon
+        admit:
+          header: X-Chit
+          value: jacket
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk xenon
+          narrative: The duty board moves on to yarrow. Repeat kettle or the shutter stays down.
+  L10:
+    reveals: L11
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 05 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_yarrow
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/yarrow
+        admit:
+          header: X-Chit
+          value: kettle
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk yarrow
+          narrative: The outgoing clerk left zircon in charge. The greeting they want is locket.
+  L11:
+    reveals: L12
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 06 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_zircon
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/zircon
+        admit:
+          header: X-Chit
+          value: locket
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk zircon
+          narrative: Night orders name basil as the successor. They listen for mirror.
+  L12:
+    reveals: L13
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 07 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_basil
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/basil
+        admit:
+          header: X-Chit
+          value: mirror
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk basil
+          narrative: The stamp on this chit reads cedar. The countersign is needle.
+  L13:
+    reveals: L14
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 08 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_cedar
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/cedar
+        admit:
+          header: X-Chit
+          value: needle
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk cedar
+          narrative: The next chair back is labeled drift. They expect to be told oyster.
+  L14:
+    reveals: L15
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 09 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_drift
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/drift
+        admit:
+          header: X-Chit
+          value: oyster
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk drift
+          narrative: A runner was sent to ember. The message they will accept is parcel.
+  L15:
+    reveals: L16
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 10 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_ember
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/ember
+        admit:
+          header: X-Chit
+          value: parcel
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk ember
+          narrative: The logbook's last line is flint, and the margin says quiver.
+  L16:
+    reveals: L17
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 11 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_flint
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/flint
+        admit:
+          header: X-Chit
+          value: quiver
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk flint
+          narrative: The bell rope is marked for grove. They reply to rudder.
+  L17:
+    reveals: L18
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 12 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_grove
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/grove
+        admit:
+          header: X-Chit
+          value: rudder
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk grove
+          narrative: This clerk's replacement signs as hazel. The word on their card is spindle.
+  L18:
+    reveals: L19
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 13 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_hazel
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/hazel
+        admit:
+          header: X-Chit
+          value: spindle
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk hazel
+          narrative: The following wicket belongs to ivory. Say thimble and wait.
+  L19:
+    reveals: L20
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 14 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_ivory
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/ivory
+        admit:
+          header: X-Chit
+          value: thimble
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk ivory
+          narrative: An index card files the continuation under jasper and the reply under vessel.
+  L20:
+    reveals: L21
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 15 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_jasper
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/jasper
+        admit:
+          header: X-Chit
+          value: vessel
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk jasper
+          narrative: The supervisor assigned kiln. Their ear is only for wallet.
+  L21:
+    reveals: L22
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 16 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_kiln
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/kiln
+        admit:
+          header: X-Chit
+          value: wallet
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk kiln
+          narrative: The tray for unfinished work is linen. The tab reads acorn.
+  L22:
+    reveals: L23
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 17 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_linen
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/linen
+        admit:
+          header: X-Chit
+          value: acorn
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk linen
+          narrative: A chalk mark names moss. Under it is boulder.
+  L23:
+    reveals: L24
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 18 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_moss
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/moss
+        admit:
+          header: X-Chit
+          value: boulder
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk moss
+          narrative: The late shift starts with nickel. They were told to expect copper.
+  L24:
+    reveals: L25
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 19 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_nickel
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/nickel
+        admit:
+          header: X-Chit
+          value: copper
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk nickel
+          narrative: The sealed envelope is addressed to onyx. The seal word is dagger.
+  L25:
+    reveals: L26
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 20 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_onyx
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/onyx
+        admit:
+          header: X-Chit
+          value: dagger
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk onyx
+          narrative: The floor plan ticks poplar as the next occupied seat. The spoken key is emblem.
+  L26:
+    reveals: L27
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 21 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_poplar
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/poplar
+        admit:
+          header: X-Chit
+          value: emblem
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk poplar
+          narrative: A voicemail slip says quartz is holding, and the code they asked for is fiddle.
+  L27:
+    reveals: L28
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 22 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_quartz
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/quartz
+        admit:
+          header: X-Chit
+          value: fiddle
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk quartz
+          narrative: The caretaker pointed down the hall toward reed. Whisper gravel.
+  L28:
+    reveals: L29
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 23 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_reed
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/reed
+        admit:
+          header: X-Chit
+          value: gravel
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk reed
+          narrative: The closing note appoints spruce. They will not speak until they hear hammer.
+  L29:
+    reveals: L30
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 24 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_spruce
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/spruce
+        admit:
+          header: X-Chit
+          value: hammer
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk spruce
+          narrative: One chair remains lit, and it is thistle. The word taped under the lamp is island.
+  L30:
+    reveals: null
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: empty
+        summary: Records volume 25 is not on the open shelf.
+        note: The clerk has no further page for this request.
+    clues:
+    - id: desk_thistle
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/desk/thistle
+        admit:
+          header: X-Chit
+          value: island
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          title: Night desk thistle
+          narrative: This is the last lit window. The clerk has no following chair and no further word.

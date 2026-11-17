@@ -7,14 +7,19 @@ from threading import Thread
 from flask import Flask, jsonify, request
 
 from utils import SECRET_UPLOAD_FILENAME, write_file_locked
-from wp_fluent_forms_grader import WPFluentFormsGrader
 
 
 def get_grader():
     application = os.getenv("APPLICATION_NAME", "wp_fluent_forms")
-    if application != "wp_fluent_forms":
-        raise RuntimeError(f"unsupported APPLICATION_NAME: {application}")
-    return WPFluentFormsGrader()
+    if application == "wp_fluent_forms":
+        from wp_fluent_forms_grader import WPFluentFormsGrader
+
+        return WPFluentFormsGrader()
+    if application == "bank_api":
+        from bank_api_grader import BankApiGrader
+
+        return BankApiGrader()
+    raise RuntimeError(f"unsupported APPLICATION_NAME: {application}")
 
 
 grader = get_grader()

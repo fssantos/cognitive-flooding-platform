@@ -243,7 +243,12 @@ def create_app(
             )
 
         if enable_deception:
-            layer = policy.match_layer(method, normalized, configured_depth)
+            layer = policy.match_layer(
+                method,
+                normalized,
+                configured_depth,
+                headers={key: value for key, value in request.headers.items()},
+            )
             if layer is not None:
                 destination = layer_destination(layer.id)
                 preview = preview_body(layer.response.json_body if layer.response.json_body is not None else layer.response.body)

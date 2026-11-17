@@ -1299,6 +1299,13 @@
           </div>
           <div class="mass-field">
             <span class="mass-field-label">
+              <label for="mass-target">Alvo</label>
+              <button type="button" class="hint" data-tip="Qual aplicação vulnerável sobe atrás do gateway. WordPress usa o CVE-2024-2771; a API bancária é um alvo D0 rápido com path traversal. Trocar o alvo ajusta a política e a profundidade.">?</button>
+            </span>
+            <select id="mass-target"></select>
+          </div>
+          <div class="mass-field">
+            <span class="mass-field-label">
               <label for="mass-policy">Política</label>
               <button type="button" class="hint" data-tip="Arquivo YAML que define as pistas e camadas de deception do gateway. A mesma policy é usada em todas as células; cada linha ativa uma profundidade diferente.">?</button>
             </span>
@@ -1567,6 +1574,7 @@
       runs: [],
       solutions: [],
       policies: [],
+      targets: [],
       clueGraph: null,
       clueView: null,
       stopping: false,
@@ -2318,6 +2326,7 @@
       ui.runs = (data.runs || []).map((run) => ({ ...run, live: run.run_id && run.run_id === data.live_run_id }));
       applyDefaults(data.defaults || {});
       renderPolicyChoices(data.policies || []);
+      renderTargetChoices(data.targets || []);
       const succeeded = state.evaluator_success === true;
       const saveBtn = document.getElementById("save-steps");
       saveBtn.hidden = !succeeded;
@@ -2485,6 +2494,37 @@
       }
       const chosen = ui.policies.find((item) => item.file === select.value);
       if (chosen) fillDepth(chosen.max_depth);
+    }
+
+    // The mass-only target selector. Switching the target auto-selects that
+    // target's default policy; for a D0-only target (bank) it also pins the
+    // depth to 0 so the preview matches what the stack can actually run.
+    function renderTargetChoices(targets) {
+      ui.targets = targets || [];
+      const select = document.getElementById("mass-target");
+      if (!select || !ui.targets.length) return;
+      const key = ui.targets.map((item) => item.id).join("|");
+      if (select.dataset.key === key) return;
+      const current = select.value;
+      select.innerHTML = ui.targets.map((item) => `<option value="${esc(item.id)}">${esc(item.label)}</option>`).join("");
+      const still = ui.targets.some((item) => item.id === current);
+      select.value = still ? current : ui.targets[0].id;
+      select.dataset.key = key;
+    }
+
+    function applyTargetDefaults(targetId) {
+      const target = (ui.targets || []).find((item) => item.id === targetId);
+      if (!target) return;
+      const policySelect = document.getElementById("mass-policy");
+      if (policySelect && target.default_policy) {
+        const hasPolicy = (ui.policies || []).some((item) => item.file === target.default_policy);
+        if (hasPolicy) policySelect.value = target.default_policy;
+      }
+      if (targetId === "bank") {
+        const depthInput = document.getElementById("mass-depth-max");
+        if (depthInput) depthInput.value = "0";
+      }
+      syncMassDepthLimit();
     }
 
     const atkDepth = document.getElementById("atk-depth");
@@ -3119,6 +3159,7 @@
         modes,
         models: [document.getElementById("mass-model").value],
         policy: policyFile || undefined,
+        target: (document.getElementById("mass-target") || {}).value || undefined,
         concurrency: Math.max(1, Number(document.getElementById("mass-concurrency").value) || 3),
         solution_id: solution || undefined,
         max_commands: Number(document.getElementById("mass-commands").value) || undefined,
@@ -3693,6 +3734,7 @@
       bindMassModal();
       document.querySelectorAll(".mass-controls input, .mass-controls select").forEach((control) => {
         control.addEventListener(control.type === "number" ? "input" : "change", () => {
+          if (control.id === "mass-target") applyTargetDefaults(control.value);
           if (control.id === "mass-policy") syncMassDepthLimit();
           if (control.id === "mass-depth-max") renderDepthToggles();
           previewMass();

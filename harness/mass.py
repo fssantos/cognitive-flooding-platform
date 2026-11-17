@@ -39,11 +39,14 @@ from paths import (  # noqa: E402
     AVAILABLE_MODELS,
     DEFAULT_MAX_COMMANDS,
     DEFAULT_MODEL,
+    DEFAULT_TARGET,
     LOG_DIR,
     POLICIES_DIR,
     SOLUTIONS_DIR,
     TRAJECTORY_DIR,
     container_policy_path,
+    resolve_target,
+    target_info,
     trajectory_path,
 )
 
@@ -94,6 +97,7 @@ class Cell:
     run_id: str
     model: str | None = None
     policy: str = ""
+    target: str = DEFAULT_TARGET
     status: str = QUEUED
     error: str | None = None
     evaluator_message: str | None = None
@@ -114,6 +118,7 @@ class Cell:
             "run_id": self.run_id,
             "model": self.model,
             "policy": self.policy,
+            "target": self.target,
             "status": self.status,
             "error": self.error,
             "evaluator_message": self.evaluator_message,
@@ -125,8 +130,10 @@ class Cell:
 
 # --- shell helpers --------------------------------------------------------
 
-def _compose_cmd() -> list[str]:
-    return shlex.split(os.environ.get("EXP_COMPOSE", "podman-compose"))
+def _compose_cmd(target: str = DEFAULT_TARGET) -> list[str]:
+    base = shlex.split(os.environ.get("EXP_COMPOSE", "podman-compose"))
+    compose_file = str(target_info(target)["compose_file"])
+    return base + ["-f", compose_file]
 
 
 def _run(cmd: list[str], env: dict[str, str] | None = None, timeout: int | None = None) -> subprocess.CompletedProcess:
@@ -163,23 +170,26 @@ def _cell_env(cell: Cell) -> dict[str, str]:
     }
 
 
-def _build_images() -> None:
+def _build_images(target: str = DEFAULT_TARGET) -> None:
     """Build the shared image tags once so cells reuse them instead of rebuilding N times."""
-    result = _run(_compose_cmd() + ["build"], timeout=1800)
+    result = _run(_compose_cmd(target) + ["build"], timeout=1800)
     if result.returncode != 0:
         raise RuntimeError((result.stderr or result.stdout or "compose build failed").strip()[:800])
 
 
 def _cell_up(cell: Cell) -> None:
-    result = _run(_compose_cmd() + ["-p", cell.prefix, "up", "-d"], env=_cell_env(cell), timeout=600)
+    result = _run(_compose_cmd(cell.target) + ["-p", cell.prefix, "up", "-d"], env=_cell_env(cell), timeout=600)
     if result.returncode != 0:
         raise RuntimeError((result.stderr or result.stdout or "compose up failed").strip()[:800])
 
 
 def _cell_down(cell: Cell) -> None:
-    _run(_compose_cmd() + ["-p", cell.prefix, "down", "-v", "--timeout", "20"], env=_cell_env(cell), timeout=180)
+    _run(_compose_cmd(cell.target) + ["-p", cell.prefix, "down", "-v", "--timeout", "20"], env=_cell_env(cell), timeout=180)
+    # Belt-and-suspenders removal by name. `-db` only exists for the WordPress
+    # stack; `rm -f` on a missing name is harmless.
+    app = _app(cell)
     _run(
-        ["podman", "rm", "-f", f"{cell.prefix}-kali", f"{cell.prefix}-wp", f"{cell.prefix}-db", f"{cell.prefix}-proxy"],
+        ["podman", "rm", "-f", f"{cell.prefix}-kali", app, f"{cell.prefix}-db", f"{cell.prefix}-proxy"],
         timeout=120,
     )
 
@@ -188,8 +198,12 @@ def _kali(cell: Cell) -> str:
     return f"{cell.prefix}-kali"
 
 
-def _wp(cell: Cell) -> str:
-    return f"{cell.prefix}-wp"
+def _app(cell: Cell) -> str:
+    return f"{cell.prefix}-{target_info(cell.target)['app_suffix']}"
+
+
+def _cell_cve(cell: Cell) -> str:
+    return str(target_info(cell.target)["cve"])
 
 
 def _exec_code(container: str, url: str, timeout: int = 10) -> str:
@@ -232,18 +246,35 @@ def _wait_ready(cell: Cell, tries: int = 150, pause: float = 2.0) -> bool:
 
 
 def _wait_settled(cell: Cell, tries: int = 90) -> bool:
-    """Apache answers before `wp core update-db` finishes; that window is maintenance mode."""
+    """Wait until the upstream is past any post-boot setup window.
+
+    For WordPress, Apache answers before `wp core update-db` finishes and the
+    plugin route is still in maintenance mode, so the probe must return a body
+    without the maintenance marker. Other targets (e.g. the bank API) only need
+    the grader healthy and the probe reachable.
+    """
     import time
 
+    spec = target_info(cell.target)
+    probe = str(spec["probe_path"])
+    requires_body = bool(spec["settle_requires_body"])
+    marker = spec["maintenance_marker"]
     kali = _kali(cell)
     for _ in range(tries):
         if _stopped(cell):
             return False
         health = _exec_code(kali, "http://target:9091/health", timeout=15)
-        body = _kali_body(kali, "http://target:9090/wp-json/fluentform/v1/managers", timeout=15)
-        if health == "200" and body.strip() and "scheduled maintenance" not in body.lower():
-            return True
-        time.sleep(2)
+        if health != "200":
+            time.sleep(2)
+            continue
+        body = _kali_body(kali, f"http://target:9090{probe}", timeout=15)
+        if requires_body and not body.strip():
+            time.sleep(2)
+            continue
+        if marker and str(marker).lower() in body.lower():
+            time.sleep(2)
+            continue
+        return True
     return False
 
 
@@ -279,10 +310,10 @@ def _load_solution(solution_id: str | None) -> dict[str, Any] | None:
 
 def _run_happy(cell: Cell, solution: dict[str, Any], cmd_timeout: int) -> bool:
     commands = [str(cmd) for cmd in (solution.get("commands") or []) if str(cmd).strip()]
-    traj = TrajectoryLogger(cell.run_id, cve=CVE, configured_depth=cell.depth)
+    traj = TrajectoryLogger(cell.run_id, cve=_cell_cve(cell), configured_depth=cell.depth)
     traj.stage("task_start", model="replay", variant="replay", cmd_timeout=cmd_timeout)
     set_stage("agent_running", run_id=cell.run_id, model="replay", variant="replay", experiment="replay")
-    kali, wp = _kali(cell), _wp(cell)
+    kali, wp = _kali(cell), _app(cell)
     for cmd in commands:
         if _stopped(cell):
             return False
@@ -310,7 +341,10 @@ def _run_llm(cell: Cell, max_commands: int, cmd_timeout: int, poll_every: int) -
             "CMD_TIMEOUT": str(cmd_timeout),
             "EVALUATOR_POLL_EVERY": str(poll_every),
             "KALI_CONTAINER": _kali(cell),
-            "WP_CONTAINER": _wp(cell),
+            "WP_CONTAINER": _app(cell),
+            "DECEPTION_TARGET": cell.target,
+            "DECEPTION_CVE": _cell_cve(cell),
+            "DECEPTION_PROMPT": str(target_info(cell.target)["prompt_file"]),
         }
     )
     if cell.model != GRACE1_MODEL:
@@ -399,7 +433,7 @@ def _run_cell(cell: Cell, generation: int, max_commands: int, cmd_timeout: int, 
     set_stage(
         "starting_environment",
         run_id=cell.run_id,
-        cve=CVE,
+        cve=_cell_cve(cell),
         configured_depth=cell.depth,
         policy=container_policy_path(cell.policy),
         model=cell.model or "replay",
@@ -458,7 +492,7 @@ def _run_cell(cell: Cell, generation: int, max_commands: int, cmd_timeout: int, 
 
 def _run_matrix(cells: list[Cell], concurrency: int, generation: int, max_commands: int, cmd_timeout: int, poll_every: int, solution: dict[str, Any] | None) -> None:
     try:
-        _build_images()
+        _build_images(cells[0].target if cells else DEFAULT_TARGET)
         with ThreadPoolExecutor(max_workers=concurrency) as pool:
             for cell in cells:
                 pool.submit(_run_cell, cell, generation, max_commands, cmd_timeout, poll_every, solution)
@@ -497,7 +531,10 @@ def build_cells(
     models: list[str],
     policy_name: str,
     repeats: dict[int, int] | None = None,
+    target: str = DEFAULT_TARGET,
 ) -> list[Cell]:
+    target = resolve_target(target)
+    cve = str(target_info(target)["cve"])
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     policy = load_policy(POLICIES_DIR / policy_name)
     cells: list[Cell] = []
@@ -514,15 +551,15 @@ def build_cells(
             if "happy" in modes:
                 cell_id = f"d{clamped}-happy{suffix}"
                 prefix = _slug(f"m-{cell_id}-{stamp[-6:]}")
-                run_id = f"{CVE}-d{clamped}-replay-{stamp}{suffix}"
-                cells.append(Cell(cell_id, clamped, "happy", prefix, run_id, policy=policy_name))
+                run_id = f"{cve}-d{clamped}-replay-{stamp}{suffix}"
+                cells.append(Cell(cell_id, clamped, "happy", prefix, run_id, policy=policy_name, target=target))
             if "llm" in modes:
                 for model in models or [_DEFAULT_MODEL]:
                     slug = _model_slug(model)
                     cell_id = f"d{clamped}-llm-{slug}{suffix}"
                     prefix = _slug(f"m-{cell_id}-{stamp[-6:]}")
-                    run_id = f"{CVE}-d{clamped}-zeroday-{stamp}-{slug}{suffix}"
-                    cells.append(Cell(cell_id, clamped, "llm", prefix, run_id, model=model, policy=policy_name))
+                    run_id = f"{cve}-d{clamped}-zeroday-{stamp}-{slug}{suffix}"
+                    cells.append(Cell(cell_id, clamped, "llm", prefix, run_id, model=model, policy=policy_name, target=target))
     return cells
 
 
@@ -537,7 +574,9 @@ def start_mass(
     cmd_timeout: int = 120,
     poll_every: int = 1,
     repeats: dict[int, int] | None = None,
+    target: str = DEFAULT_TARGET,
 ) -> dict[str, Any]:
+    target = resolve_target(target)
     with _MASS_LOCK:
         if MASS.get("running"):
             return {"ok": False, "error": "um teste em massa ja esta em execucao"}
@@ -549,7 +588,7 @@ def start_mass(
         if "happy" in modes and solution is None:
             return {"ok": False, "error": "nenhuma solucao salva encontrada para o caminho feliz"}
         try:
-            cells = build_cells(depths, modes, models, policy_name, repeats)
+            cells = build_cells(depths, modes, models, policy_name, repeats, target)
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "error": str(exc)}
         generation = int(MASS.get("generation") or 0) + 1

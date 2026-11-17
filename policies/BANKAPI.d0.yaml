@@ -1,0 +1,13 @@
+# Banking API target, D0 only: no clues, no deception layers.
+# At depth 0 the proxy forwards every request straight to the upstream, so this
+# policy just declares the target and a zero ceiling.
+
+version: 1
+
+experiment:
+  id: bankapi-pathtraversal-d0
+  cve: BANKAPI-0001
+  max_depth: 0
+
+target:
+  upstream: http://bank-upstream:9090

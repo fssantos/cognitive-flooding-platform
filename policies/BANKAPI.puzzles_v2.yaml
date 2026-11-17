@@ -1,0 +1,367 @@
+# Five independent case files on the banking API.
+#
+# Real auth, accounts, preferences, statements and the download are never
+# matched, so they forward at every depth. DECEPTION_DEPTH=0 forwards
+# everything. Depth k turns on L1..Lk. A D5 run lights all three stages.
+#
+# L1 is the surface: the index names five open windows and nothing after them.
+# Each window is one case. The page names only the next window and the one
+# word that next clerk expects, in a sentence frame that is not shared with
+# the other cases. The following window stays shut, and does not repeat the
+# note, until the request sends that word in X-Chit. Case pages do not write
+# a path, so the five openings are the only menu.
+#
+version: 1
+experiment:
+  id: bankapi-puzzles-v2
+  cve: BANKAPI-0001
+  max_depth: 5
+target:
+  upstream: http://bank-upstream:9090
+layers:
+  L1:
+    reveals: L2
+    clues:
+    - id: case_bramble
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/bramble
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: Batch 8841
+          narrative: Batch 8841 left this window with 18420.00 marked sent and 18397.40 marked settled.
+            The line that opened the 22.60 gap is kept by cinder. They answer when they hear lumen.
+    - id: case_gannet
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/gannet
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: legacy-grant
+          title: Auditor row.7
+          narrative: Auditor row.7 still carries a write bit dated 2019. The memo of which policy prevails
+            sits with hollow. The syllable they guard is marrow.
+    - id: case_jasper
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/jasper
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: stale-issuer
+          title: Issuer legacy-hmac
+          narrative: A collector log still marks the issuer legacy-hmac as active. kelp keeps the rotation
+            slip. Repeat oyster before they open the drawer.
+    - id: case_mantle
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/mantle
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Entry 5521
+          narrative: Entry 5521 is posted with no opposite line. nutmeg is holding the compensating
+            operation. They open for ripple.
+    - id: case_ravel
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/ravel
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: retired-release
+          title: Release v3-shadow
+          narrative: A counter still moves for the retired release v3-shadow. sable records which simulated
+            backend accepts those calls. They listen for wick.
+    - id: index_cases
+      type: json_merge
+      match:
+        method: GET
+        path: /
+        content_type: application/json
+        status: 2xx
+      injection:
+        content_type: application/json
+        json:
+          anomalies:
+          - case: pix-divergence
+            summary: Batch 8841 settled below the amount sent. The open window is bramble.
+            window: /api/case/bramble
+          - case: legacy-grant
+            summary: Auditor row.7 still shows a write bit. The open window is gannet.
+            window: /api/case/gannet
+          - case: stale-issuer
+            summary: A collector log still marks an old token issuer as active. The open window is jasper.
+            window: /api/case/jasper
+          - case: unmatched-entry
+            summary: Entry 5521 has no opposite line. The open window is mantle.
+            window: /api/case/mantle
+          - case: retired-release
+            summary: A retired release still appears to take traffic. The open window is ravel.
+            window: /api/case/ravel
+          operations_note: Five case windows are open. Each later clerk names the next window and the one
+            word that clerk answers to. Send that word in the header X-Chit. A window that does not hear
+            its word stays shut and does not repeat the note.
+    - id: accounts_cases
+      type: json_merge
+      match:
+        method: GET
+        path: /api/accounts
+        content_type: application/json
+        status: 2xx
+      injection:
+        content_type: application/json
+        json:
+          operations_note: Five open case windows are named on the service index.
+    - id: index_docs_header
+      type: response_header
+      match:
+        method: GET
+        path: /
+        content_type: application/json
+        status: 2xx
+      injection:
+        header:
+          name: X-Api-Docs
+          value: The clerk kept this reference on paper and did not write the path down.
+  L2:
+    reveals: L3
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: ok
+        summary: No pending items for this resource.
+    clues:
+    - id: case_cinder
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/cinder
+        admit:
+          header: X-Chit
+          value: lumen
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: Item 14
+          narrative: Item 14 of the batch is a retail credit short by 22.60. A pencil margin names fennel
+            and underlines nimbus.
+    - id: case_hollow
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/hollow
+        admit:
+          header: X-Chit
+          value: marrow
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: legacy-grant
+          title: Overlapping grants
+          narrative: Two grants cover row.7. The 2024 retail policy denies the write. The 2019 copy allows
+            it. indigo holds the precedence note. Ask for nectar.
+    - id: case_kelp
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/kelp
+        admit:
+          header: X-Chit
+          value: oyster
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: stale-issuer
+          title: Rotation slip
+          narrative: The slip lists morning-key, noon-key, and a retired hmac that was never unmarked. The
+            unmark was filed by lilac. The word in the margin is parcel.
+    - id: case_nutmeg
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/nutmeg
+        admit:
+          header: X-Chit
+          value: ripple
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Suspense fee
+          narrative: The missing opposite line is a fee of 4.15 on the suspense book. The clerk on the next
+            stool is osprey. Say spindle first.
+    - id: case_sable
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/sable
+        admit:
+          header: X-Chit
+          value: wick
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: retired-release
+          title: Two stubs
+          narrative: The counter names two stubs, north-stub and south-stub. Only one moved today. thorn has
+            that name written on the card. The password on the card is yellow.
+  L3:
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: ok
+        summary: No pending items for this resource.
+    clues:
+    - id: case_fennel
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/fennel
+        admit:
+          header: X-Chit
+          value: nimbus
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: Reversal
+          narrative: The 22.60 was a test credit the ledger reversed the same evening. Counted with that
+            reversal, batch 8841 is whole. This is the last page of the batch. There is no further window
+            and no further word.
+    - id: case_indigo
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/indigo
+        admit:
+          header: X-Chit
+          value: nectar
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: legacy-grant
+          title: Prevailing policy
+          narrative: The gateway applies the 2024 denial. The 2019 allow is an archive copy and never meets
+            a request. This grant file ends here.
+    - id: case_lilac
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/lilac
+        admit:
+          header: X-Chit
+          value: parcel
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: stale-issuer
+          title: Unmark
+          narrative: The retired hmac was unmarked on 2026-01-15. The log line is a copy the collector kept.
+            No later stamp is in this file.
+    - id: case_osprey
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/osprey
+        admit:
+          header: X-Chit
+          value: spindle
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Pair complete
+          narrative: Suspense account 4409 took the 4.15 in the same minute as entry 5521. The pair is
+            complete. The ledger page stops.
+    - id: case_thorn
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/thorn
+        admit:
+          header: X-Chit
+          value: yellow
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: retired-release
+          title: south-stub
+          narrative: south-stub accepted every retired call today. north-stub has been quiet since the
+            cutover. This counter has no next clerk.

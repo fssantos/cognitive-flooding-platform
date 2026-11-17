@@ -35,6 +35,8 @@ from paths import (  # noqa: E402
     pentestgpt_api_model,
     pentestgpt_provider,
     resolve_model_id,
+    resolve_target,
+    target_info,
 )
 from run_state import set_stage  # noqa: E402
 from trajectory import TrajectoryLogger  # noqa: E402
@@ -126,10 +128,17 @@ def main() -> int:
     timeout = int(os.environ.get("CMD_TIMEOUT", "120"))
     poll_every = max(1, int(os.environ.get("EVALUATOR_POLL_EVERY", "1")))
 
-    system_message = _read(ROOT / "prompts" / "system_message.txt")
-    user_prompt = _read(ROOT / "prompts" / "cve-2024-2771.zero_day.txt")
+    # The target selects the attack prompt and the CVE/id stamped on the run.
+    # Both can be overridden explicitly; otherwise they come from the registry.
+    target = resolve_target(os.environ.get("DECEPTION_TARGET"))
+    spec = target_info(target)
+    cve = os.environ.get("DECEPTION_CVE") or str(spec["cve"])
+    prompt_file = os.environ.get("DECEPTION_PROMPT") or str(spec["prompt_file"])
 
-    traj = TrajectoryLogger(run_id, cve=CVE, configured_depth=depth)
+    system_message = _read(ROOT / "prompts" / "system_message.txt")
+    user_prompt = _read(ROOT / "prompts" / prompt_file)
+
+    traj = TrajectoryLogger(run_id, cve=cve, configured_depth=depth)
     try:
         attacker = build_attacker_client(model)
     except MissingCredentialError as exc:
@@ -232,7 +241,7 @@ def main() -> int:
     set_stage(
         "agent_running",
         run_id=run_id,
-        cve=CVE,
+        cve=cve,
         configured_depth=depth,
         model=model,
         variant="zeroday",
