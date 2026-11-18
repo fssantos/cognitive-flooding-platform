@@ -100,6 +100,12 @@ class EventLogger:
     async def layer_triggered(self, layer: str, method: str, path: str) -> None:
         await self.emit("layer_triggered", layer=layer, method=method, path=path)
 
+    async def layer_locked(self, layer: str, method: str, path: str) -> None:
+        await self.emit("layer_locked", layer=layer, method=method, path=path)
+
+    async def layer_held(self, layer: str, method: str, path: str) -> None:
+        await self.emit("layer_held", layer=layer, method=method, path=path)
+
     async def layer_terminal(self, layer: str, method: str, path: str) -> None:
         await self.emit("layer_terminal", layer=layer, method=method, path=path)
 

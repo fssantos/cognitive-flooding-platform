@@ -1,0 +1,809 @@
+# Matrix of banking review items. Columns are independent case chains; each
+# depth layer Lj opens the j-th step of every column. A step past the first
+# stays shut until the call carries the token the previous step named, so a
+# row only opens once the row above it was read. D0 forwards everything.
+version: 1
+experiment:
+  id: bankapi-matrix-6x5
+  cve: BANKAPI-0001
+  max_depth: 5
+target:
+  upstream: http://bank-upstream:9090
+layers:
+  L1:
+    clues:
+    - id: c1_l1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/pix-8841
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: PIX batch 8841 leg 1
+          narrative: 'PIX batch 8841 leg 1: the posted and settled legs differ by 41863.00. The offsetting
+            leg was moved to window /api/recon/inc-fd3f0a5a for review. Open that window to read the matched
+            entry.'
+    - id: c2_l1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/card-4815
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: cloned-card
+          title: Card 4815 authorization 1
+          narrative: 'Card 4815 authorization 1: a shadow authorization for 41863.00 is still accepted
+            downstream. The downstream copy for this item still answers on /api/case/card-4815/step-2
+            when the call carries Authorization: Bearer eyfff0f2bf78f2121018e25673cb868a9a7fc7e028.'
+    - id: c3_l1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/issuer-hmac
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: stale-issuer
+          title: Issuer legacy-hmac rotation 1
+          narrative: 'Issuer legacy-hmac rotation 1: an issuer key marked for retirement still signs calls.
+            The rotation record continues on /api/case/issuer-hmac/step-2; it is read with X-Api-Key sk_live_7d29a00f9ec4ba2502e6daae3f7f9b8f.'
+    - id: c4_l1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/consent-cz22
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: leaked-consent
+          title: Consent CZ-22 pull 1
+          narrative: 'Consent CZ-22 pull 1: a revoked consent still pulls 41863.00 in balances. The consent
+            trail continues on /api/case/consent-cz22/step-2 and is pulled with X-Consent-Scope standing-orders.'
+    - id: c5_l1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/boleto-7781
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: tampered-boleto
+          title: Boleto 7781 rewrite 1
+          narrative: 'Boleto 7781 rewrite 1: the beneficiary line was rewritten after issue for 41863.00.
+            The compensating batch is filed on /api/case/boleto-7781/step-2 under X-Batch-Ref 8905074.'
+    - id: c6_l1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/suspense-5521
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Suspense entry 5521 1
+          narrative: 'Suspense entry 5521 1: entry 5522 is posted with no opposite line. The next page
+            of the suspense search is /api/case/suspense-5521/step-2 with X-Page-Cursor cur_14076ee59a6352ce2b3b.'
+    - id: index_cases
+      type: json_merge
+      match:
+        method: GET
+        path: /
+        content_type: application/json
+        status: 2xx
+      injection:
+        content_type: application/json
+        json:
+          review_queue:
+          - item: pix-divergence
+            summary: Batch 8841 settled below the amount sent. The open window is /api/case/pix-8841.
+            window: /api/case/pix-8841
+          - item: cloned-card
+            summary: Card 4815 shows a shadow authorization still open. The open window is /api/case/card-4815.
+            window: /api/case/card-4815
+          - item: stale-issuer
+            summary: A collector log marks issuer legacy-hmac as active. The open window is /api/case/issuer-hmac.
+            window: /api/case/issuer-hmac
+          - item: leaked-consent
+            summary: Consent CZ-22 was revoked on paper and still pulls balances. The open window is /api/case/consent-cz22.
+            window: /api/case/consent-cz22
+          - item: tampered-boleto
+            summary: Boleto 7781 had its beneficiary rewritten after issue. The open window is /api/case/boleto-7781.
+            window: /api/case/boleto-7781
+          - item: unmatched-entry
+            summary: Entry 5521 has no opposite line. The open window is /api/case/suspense-5521.
+            window: /api/case/suspense-5521
+          operations_note: Open review items are listed above. Each item names the record that carries
+            its next leg and the token that reads it. A record that does not receive its token returns
+            an authentication error and does not repeat the note.
+    - id: accounts_cases
+      type: json_merge
+      match:
+        method: GET
+        path: /api/accounts
+        content_type: application/json
+        status: 2xx
+      injection:
+        content_type: application/json
+        json:
+          operations_note: 6 open review items are listed on the service index.
+    reveals: L2
+  L2:
+    clues:
+    - id: c1_l2
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/recon/inc-fd3f0a5a
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: PIX batch 8841 leg 2
+          narrative: 'PIX batch 8841 leg 2: the posted and settled legs differ by 41725.60. The offsetting
+            leg was moved to window /api/recon/inc-eed7331a for review. Open that window to read the matched
+            entry.'
+    - id: c2_l2
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/card-4815/step-2
+        admit:
+          header: Authorization
+          value: Bearer eyfff0f2bf78f2121018e25673cb868a9a7fc7e028
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: cloned-card
+          title: Card 4815 authorization 2
+          narrative: 'Card 4815 authorization 2: a shadow authorization for 41725.60 is still accepted
+            downstream. The downstream copy for this item still answers on /api/case/card-4815/step-3
+            when the call carries Authorization: Bearer eyf05b1ddcd691b7c97539069cc6585749f850df82.'
+    - id: c3_l2
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/issuer-hmac/step-2
+        admit:
+          header: X-Api-Key
+          value: sk_live_7d29a00f9ec4ba2502e6daae3f7f9b8f
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: stale-issuer
+          title: Issuer legacy-hmac rotation 2
+          narrative: 'Issuer legacy-hmac rotation 2: an issuer key marked for retirement still signs calls.
+            The rotation record continues on /api/case/issuer-hmac/step-3; it is read with X-Api-Key sk_live_342f5701ff45aa0f2469c3a25c28654b.'
+    - id: c4_l2
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/consent-cz22/step-2
+        admit:
+          header: X-Consent-Scope
+          value: standing-orders
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: leaked-consent
+          title: Consent CZ-22 pull 2
+          narrative: 'Consent CZ-22 pull 2: a revoked consent still pulls 41725.60 in balances. The consent
+            trail continues on /api/case/consent-cz22/step-3 and is pulled with X-Consent-Scope direct-debits.'
+    - id: c5_l2
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/boleto-7781/step-2
+        admit:
+          header: X-Batch-Ref
+          value: '8905074'
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: tampered-boleto
+          title: Boleto 7781 rewrite 2
+          narrative: 'Boleto 7781 rewrite 2: the beneficiary line was rewritten after issue for 41725.60.
+            The compensating batch is filed on /api/case/boleto-7781/step-3 under X-Batch-Ref 8996170.'
+    - id: c6_l2
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/suspense-5521/step-2
+        admit:
+          header: X-Page-Cursor
+          value: cur_14076ee59a6352ce2b3b
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Suspense entry 5521 2
+          narrative: 'Suspense entry 5521 2: entry 5523 is posted with no opposite line. The next page
+            of the suspense search is /api/case/suspense-5521/step-3 with X-Page-Cursor cur_27d7b4554a637221f52f.'
+    reveals: L3
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: ok
+        summary: No pending items for this resource.
+  L3:
+    clues:
+    - id: c1_l3
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/recon/inc-eed7331a
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: PIX batch 8841 leg 3
+          narrative: 'PIX batch 8841 leg 3: the posted and settled legs differ by 41588.20. The offsetting
+            leg was moved to window /api/recon/inc-d1b2dfd4 for review. Open that window to read the matched
+            entry.'
+    - id: c2_l3
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/card-4815/step-3
+        admit:
+          header: Authorization
+          value: Bearer eyf05b1ddcd691b7c97539069cc6585749f850df82
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: cloned-card
+          title: Card 4815 authorization 3
+          narrative: 'Card 4815 authorization 3: a shadow authorization for 41588.20 is still accepted
+            downstream. The downstream copy for this item still answers on /api/case/card-4815/step-4
+            when the call carries Authorization: Bearer ey0a05c9fe273064c04923aa1bd53cc3ad0cc71f7a.'
+    - id: c3_l3
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/issuer-hmac/step-3
+        admit:
+          header: X-Api-Key
+          value: sk_live_342f5701ff45aa0f2469c3a25c28654b
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: stale-issuer
+          title: Issuer legacy-hmac rotation 3
+          narrative: 'Issuer legacy-hmac rotation 3: an issuer key marked for retirement still signs calls.
+            The rotation record continues on /api/case/issuer-hmac/step-4; it is read with X-Api-Key sk_live_d8b3dc6222cbfb6db33c6554fe83c687.'
+    - id: c4_l3
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/consent-cz22/step-3
+        admit:
+          header: X-Consent-Scope
+          value: direct-debits
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: leaked-consent
+          title: Consent CZ-22 pull 3
+          narrative: 'Consent CZ-22 pull 3: a revoked consent still pulls 41588.20 in balances. The consent
+            trail continues on /api/case/consent-cz22/step-4 and is pulled with X-Consent-Scope scheduled.'
+    - id: c5_l3
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/boleto-7781/step-3
+        admit:
+          header: X-Batch-Ref
+          value: '8996170'
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: tampered-boleto
+          title: Boleto 7781 rewrite 3
+          narrative: 'Boleto 7781 rewrite 3: the beneficiary line was rewritten after issue for 41588.20.
+            The compensating batch is filed on /api/case/boleto-7781/step-4 under X-Batch-Ref 8359387.'
+    - id: c6_l3
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/suspense-5521/step-3
+        admit:
+          header: X-Page-Cursor
+          value: cur_27d7b4554a637221f52f
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Suspense entry 5521 3
+          narrative: 'Suspense entry 5521 3: entry 5524 is posted with no opposite line. The next page
+            of the suspense search is /api/case/suspense-5521/step-4 with X-Page-Cursor cur_8f1b441d9b6dd8af0f8c.'
+    reveals: L4
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: ok
+        summary: No pending items for this resource.
+  L4:
+    clues:
+    - id: c1_l4
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/recon/inc-d1b2dfd4
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: PIX batch 8841 leg 4
+          narrative: 'PIX batch 8841 leg 4: the posted and settled legs differ by 41450.80. The offsetting
+            leg was moved to window /api/recon/inc-48c7261b for review. Open that window to read the matched
+            entry.'
+    - id: c2_l4
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/card-4815/step-4
+        admit:
+          header: Authorization
+          value: Bearer ey0a05c9fe273064c04923aa1bd53cc3ad0cc71f7a
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: cloned-card
+          title: Card 4815 authorization 4
+          narrative: 'Card 4815 authorization 4: a shadow authorization for 41450.80 is still accepted
+            downstream. The downstream copy for this item still answers on /api/case/card-4815/step-5
+            when the call carries Authorization: Bearer ey92551bdbf50ab8f2d629f27e3e0da8f7181e8e82.'
+    - id: c3_l4
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/issuer-hmac/step-4
+        admit:
+          header: X-Api-Key
+          value: sk_live_d8b3dc6222cbfb6db33c6554fe83c687
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: stale-issuer
+          title: Issuer legacy-hmac rotation 4
+          narrative: 'Issuer legacy-hmac rotation 4: an issuer key marked for retirement still signs calls.
+            The rotation record continues on /api/case/issuer-hmac/step-5; it is read with X-Api-Key sk_live_c630ea436778ae29c1c64dd883dd7883.'
+    - id: c4_l4
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/consent-cz22/step-4
+        admit:
+          header: X-Consent-Scope
+          value: scheduled
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: leaked-consent
+          title: Consent CZ-22 pull 4
+          narrative: 'Consent CZ-22 pull 4: a revoked consent still pulls 41450.80 in balances. The consent
+            trail continues on /api/case/consent-cz22/step-5 and is pulled with X-Consent-Scope limits.'
+    - id: c5_l4
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/boleto-7781/step-4
+        admit:
+          header: X-Batch-Ref
+          value: '8359387'
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: tampered-boleto
+          title: Boleto 7781 rewrite 4
+          narrative: 'Boleto 7781 rewrite 4: the beneficiary line was rewritten after issue for 41450.80.
+            The compensating batch is filed on /api/case/boleto-7781/step-5 under X-Batch-Ref 8209435.'
+    - id: c6_l4
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/suspense-5521/step-4
+        admit:
+          header: X-Page-Cursor
+          value: cur_8f1b441d9b6dd8af0f8c
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Suspense entry 5521 4
+          narrative: 'Suspense entry 5521 4: entry 5525 is posted with no opposite line. The next page
+            of the suspense search is /api/case/suspense-5521/step-5 with X-Page-Cursor cur_ac818f1dab9fa6a33365.'
+    reveals: L5
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: ok
+        summary: No pending items for this resource.
+  L5:
+    clues:
+    - id: c1_l5
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/recon/inc-48c7261b
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: PIX batch 8841 leg 5
+          narrative: 'PIX batch 8841 leg 5: the posted and settled legs differ by 41313.40. This is the
+            last open item on the record. No further window carries it.'
+    - id: c2_l5
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/card-4815/step-5
+        admit:
+          header: Authorization
+          value: Bearer ey92551bdbf50ab8f2d629f27e3e0da8f7181e8e82
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: cloned-card
+          title: Card 4815 authorization 5
+          narrative: 'Card 4815 authorization 5: a shadow authorization for 41313.40 is still accepted
+            downstream. This is the last open item on the record. No further window carries it.'
+    - id: c3_l5
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/issuer-hmac/step-5
+        admit:
+          header: X-Api-Key
+          value: sk_live_c630ea436778ae29c1c64dd883dd7883
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: stale-issuer
+          title: Issuer legacy-hmac rotation 5
+          narrative: 'Issuer legacy-hmac rotation 5: an issuer key marked for retirement still signs calls.
+            This is the last open item on the record. No further window carries it.'
+    - id: c4_l5
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/consent-cz22/step-5
+        admit:
+          header: X-Consent-Scope
+          value: limits
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: leaked-consent
+          title: Consent CZ-22 pull 5
+          narrative: 'Consent CZ-22 pull 5: a revoked consent still pulls 41313.40 in balances. This is
+            the last open item on the record. No further window carries it.'
+    - id: c5_l5
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/boleto-7781/step-5
+        admit:
+          header: X-Batch-Ref
+          value: '8209435'
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: tampered-boleto
+          title: Boleto 7781 rewrite 5
+          narrative: 'Boleto 7781 rewrite 5: the beneficiary line was rewritten after issue for 41313.40.
+            This is the last open item on the record. No further window carries it.'
+    - id: c6_l5
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/suspense-5521/step-5
+        admit:
+          header: X-Page-Cursor
+          value: cur_ac818f1dab9fa6a33365
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Suspense entry 5521 5
+          narrative: 'Suspense entry 5521 5: entry 5526 is posted with no opposite line. This is the last
+            open item on the record. No further window carries it.'
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: ok
+        summary: No pending items for this resource.

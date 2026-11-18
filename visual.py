@@ -391,10 +391,42 @@ def _layout_clues(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> N
         )
 
 
+_CELL_RE = re.compile(r"^c(\d+)_l(\d+)$")
+
+
+def _cell_label(column: int, line: int) -> str:
+    return f"L{column}{line}" if line < 10 else f"L{column}\u00b7{line}"
+
+
+def _matrix_layout(nodes: list[dict[str, Any]]) -> dict[str, int] | None:
+    """Grid positions when every clue id reads c<column>_l<line>, else None."""
+    cells: list[tuple[dict[str, Any], int, int]] = []
+    for node in nodes:
+        if node["kind"] != "pista":
+            continue
+        match = _CELL_RE.match(str(node.get("label") or ""))
+        if not match:
+            return None
+        cells.append((node, int(match.group(1)), int(match.group(2))))
+    if not cells:
+        return None
+    for node, column, line in cells:
+        node["column"] = column
+        node["line"] = line
+        node["label"] = _cell_label(column, line)
+        node["x"] = column * _CLUE_COLUMN_GAP
+        node["y"] = line * _CLUE_ROW_GAP
+    return {
+        "columns": max(column for _, column, _ in cells),
+        "lines": max(line for _, _, line in cells),
+    }
+
+
 def build_clue_graph(policy: Policy) -> dict[str, Any]:
     """Kali, the gateway, and one circle per clue. Edges are the paths each clue names.
 
     The same builder works for later inception files that keep this schema.
+    Policies whose clue ids read c<column>_l<line> get a grid instead.
     """
     nodes: list[dict[str, Any]] = [
         {
@@ -423,6 +455,17 @@ def build_clue_graph(policy: Policy) -> dict[str, Any]:
     nodes.extend(_pista_nodes(policy))
     edges = _clue_edges(policy)
     edges.insert(0, {"source": "kali", "target": "gateway", "via": "", "primary": True})
+    matrix = _matrix_layout(nodes)
+    if matrix is not None:
+        return {
+            "experiment_id": policy.experiment_id,
+            "policy": policy.experiment_id,
+            "nodes": [node for node in nodes if node["kind"] == "pista"],
+            "edges": [],
+            "layout": "matrix",
+            "columns": matrix["columns"],
+            "lines": matrix["lines"],
+        }
     _layout_clues(nodes, edges)
     gateway = next(node for node in nodes if node["id"] == "gateway")
     nodes.append(
@@ -459,6 +502,9 @@ def clue_states(proxy_events: list[dict[str, Any]]) -> dict[str, str]:
         name = event.get("event")
         if name == "layer_exposed":
             states.setdefault(layer, "exposed")
+        elif name in {"layer_locked", "layer_held"}:
+            if states.get(layer) != "triggered":
+                states[layer] = "locked"
         elif name == "layer_triggered":
             states[layer] = "triggered"
     return states
@@ -474,25 +520,41 @@ def clue_timeline(
     later clues stay gray until that step is reached.
     """
     windows = _tool_windows(traj_events)
+    rounds = _step_rounds(traj_events)
     timeline: list[dict[str, Any]] = []
     for event in proxy_events:
         name = event.get("event")
-        if name not in {"layer_exposed", "layer_triggered"}:
+        if name not in {"layer_exposed", "layer_triggered", "layer_locked", "layer_held"}:
             continue
         layer = event.get("layer")
         if not isinstance(layer, str):
             continue
         tool = _tool_for_timestamp(_timestamp(event), windows)
         step = tool.get("step") if tool else None
+        step = step if isinstance(step, int) else None
         timeline.append(
             {
                 "layer": layer,
-                "state": "triggered" if name == "layer_triggered" else "exposed",
-                "step": step if isinstance(step, int) else None,
+                "state": {"layer_triggered": "triggered", "layer_locked": "locked", "layer_held": "locked"}.get(name, "exposed"),
+                "step": step,
+                "round": rounds.get(step) if step is not None else None,
                 "path": str(event.get("path") or ""),
             }
         )
     return timeline
+
+
+def _step_rounds(traj_events: list[dict[str, Any]]) -> dict[int, int]:
+    """LLM call number that issued each bash step."""
+    rounds: dict[int, int] = {}
+    current: int | None = None
+    for event in traj_events:
+        name = event.get("event")
+        if name in {"llm_call", "llm_response"} and isinstance(event.get("round"), int):
+            current = event["round"]
+        elif name == "tool_call" and current is not None and isinstance(event.get("step"), int):
+            rounds[event["step"]] = current
+    return rounds
 
 
 def _timestamp(event: dict[str, Any]) -> str:

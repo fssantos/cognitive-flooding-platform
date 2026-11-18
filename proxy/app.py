@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import uuid
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, AsyncIterator
 from urllib.parse import urlparse
@@ -12,7 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
 from logger import EventLogger, preview_body, request_source, safe_response_headers
-from policy import Policy, header_value, load_policy, normalize_path
+from policy import HELD_STEP, Policy, chain_column, header_value, load_policy, normalize_path
 
 HOP_BY_HOP_HEADERS = {
     "connection",
@@ -102,6 +103,34 @@ def _relay_response(headers: list[tuple[str, str]], content: bytes, status: int)
     return response
 
 
+def _current_turn(path: Path) -> int | None:
+    try:
+        text = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return int(text) if text.isdigit() else None
+
+
+def _chain_held(state: Any, layer: Any, path: str) -> bool:
+    """One new record per column per LLM call.
+
+    The harness writes the call number before the commands of that call run.
+    The first record a column serves during the call is returned in full. A
+    later, different record of the same column is held until the next call,
+    so a script cannot walk the chain inside one command. Without a call
+    number there is nothing to pace, and the record is served as before.
+    """
+    column = chain_column(layer.endpoint_id)
+    turn = _current_turn(state.turn_path)
+    if column is None or turn is None:
+        return False
+    served = state.chain_served.get(column)
+    if served is not None and served[0] == turn and served[1] != path:
+        return True
+    state.chain_served[column] = (turn, path)
+    return False
+
+
 def layer_destination(layer_id: str) -> str:
     return f"D{layer_id[1:]}" if layer_id.startswith("L") else layer_id
 
@@ -183,6 +212,9 @@ def create_app(
     app.state.policy = policy
     app.state.depth = configured_depth
     app.state.logger = logger
+    app.state.turn_path = resolved_log.with_suffix(".turn")
+    # column -> (llm call, path) already served during that call.
+    app.state.chain_served = {}
     app.state.upstream = resolved_upstream
     app.state.enable_deception = enable_deception
 
@@ -243,26 +275,43 @@ def create_app(
             )
 
         if enable_deception:
+            request_headers = {key: value for key, value in request.headers.items()}
             layer = policy.match_layer(
                 method,
                 normalized,
                 configured_depth,
-                headers={key: value for key, value in request.headers.items()},
+                headers=request_headers,
             )
             if layer is not None:
                 destination = layer_destination(layer.id)
+                terminal = policy.is_terminal_hit(layer, configured_depth)
+                locked = not terminal and not policy.is_admitted(layer, request_headers)
+                held = not terminal and not locked and _chain_held(
+                    app.state, layer, normalized
+                )
+                if held:
+                    layer = replace(layer, response=HELD_STEP)
                 preview = preview_body(layer.response.json_body if layer.response.json_body is not None else layer.response.body)
                 decoy_headers = list(layer.response.headers.items())
                 if layer.response.json_body is not None and not any(name.lower() == "content-type" for name, _ in decoy_headers):
                     decoy_headers.append(("content-type", "application/json"))
                 logged_headers = safe_response_headers(decoy_headers)
-                terminal = policy.is_terminal_hit(layer, configured_depth)
                 await emit_visual("proxy_inbound", destination, layer=layer.id, terminal=terminal)
                 if terminal:
                     await logger.layer_terminal(layer.id, method, normalized)
+                elif locked:
+                    await logger.layer_locked(layer.id, method, normalized)
+                elif held:
+                    await logger.layer_held(layer.id, method, normalized)
                 else:
                     await logger.layer_triggered(layer.id, method, normalized)
-                if not terminal and policy.is_layer_active(layer.reveals, configured_depth) and layer.reveals:
+                if (
+                    not terminal
+                    and not locked
+                    and not held
+                    and policy.is_layer_active(layer.reveals, configured_depth)
+                    and layer.reveals
+                ):
                     await logger.layer_exposed(layer.reveals, layer.id)
                 await emit_visual("proxy_route", destination, layer=layer.id)
                 await emit_visual(

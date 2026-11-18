@@ -53,6 +53,172 @@
       `<span>Custo: <b>${formatBrl(brl)}</b></span>`;
   }
 
+  // --- matrix view: columns are cases (C1..Cn), rows are steps (L1..Lm) ----
+  const CELL_W = 66;
+  const CELL_H = 44;
+  const CELL_GAP = 10;
+  const MATRIX_HEAD = 44;
+  const MATRIX_SIDE = 36;
+
+  const CELL_ID = /^c(\d+)_l(\d+)$/;
+
+  function cellLabel(column, line) {
+    return line < 10 ? `L${column}${line}` : `L${column}\u00b7${line}`;
+  }
+
+  // The dashboard process that started before this view still sends the spread
+  // graph, with every c<column>_l<line> node piled at the origin. Recognize
+  // those ids and lay them out as the grid anyway.
+  function coerceMatrix(graph) {
+    if (!graph) return null;
+    if (graph.layout === "matrix") return graph;
+    const pistas = (graph.nodes || []).filter((node) => node.kind === "pista");
+    if (!pistas.length) return null;
+    const parsed = pistas.map((node) => {
+      const match = CELL_ID.exec(String(node.label || ""));
+      return match ? [node, Number(match[1]), Number(match[2])] : null;
+    });
+    if (parsed.some((item) => item === null)) return null;
+    return {
+      ...graph,
+      layout: "matrix",
+      columns: Math.max(...parsed.map(([, column]) => column)),
+      lines: Math.max(...parsed.map(([, , line]) => line)),
+      nodes: parsed.map(([node, column, line]) => ({
+        ...node,
+        column,
+        line,
+        label: cellLabel(column, line),
+      })),
+    };
+  }
+
+  function roundsByStep(events) {
+    const rounds = {};
+    let current = null;
+    (events || []).forEach((event) => {
+      const round = Number(event.round);
+      if ((event.event === "llm_call" || event.event === "llm_response") && Number.isFinite(round)) {
+        current = round;
+      } else if (event.event === "tool_call" && current != null && Number.isFinite(Number(event.step))) {
+        rounds[Number(event.step)] = current;
+      }
+    });
+    return rounds;
+  }
+
+  function withRounds(graph, events) {
+    const rounds = roundsByStep(events);
+    if (!graph || !Object.keys(rounds).length) return graph;
+    return {
+      ...graph,
+      timeline: (graph.timeline || []).map((item) => (
+        item.round == null && rounds[item.step] != null ? { ...item, round: rounds[item.step] } : item
+      )),
+    };
+  }
+
+  function samePath(left, right) {
+    const norm = (value) => {
+      let path = String(value || "");
+      if (!path) return "";
+      if (!path.startsWith("/")) path = `/${path}`;
+      if (path.length > 1) path = path.replace(/\/+$/, "");
+      return path;
+    };
+    const a = norm(left);
+    return Boolean(a) && a === norm(right);
+  }
+
+  // A cell is triggered once the gateway served it, locked when a call reached
+  // it without the previous step's token, and exposed when it is the next
+  // step a column can take. Round is the LLM call that first reached it.
+  function matrixAtStep(graph, step, atEnd) {
+    const nodes = (graph.nodes || []).filter((node) => node.kind === "pista");
+    const hasStep = Number.isFinite(step);
+    const cells = new Map();
+    const shownLayers = new Set();
+    (graph.timeline || []).forEach((item) => {
+      const itemStep = Number(item.step);
+      if (item.step != null && Number.isFinite(itemStep)) {
+        if (!hasStep || itemStep > step) return;
+      } else if (!atEnd) {
+        return;
+      }
+      if (item.state === "exposed") {
+        shownLayers.add(item.layer);
+        return;
+      }
+      const node = nodes.find((cand) => cand.layer === item.layer && samePath(cand.path, item.path));
+      if (!node) return;
+      const seen = cells.get(node.id);
+      if (item.state === "triggered" && (!seen || seen.state !== "triggered")) {
+        cells.set(node.id, { state: "triggered", round: item.round, step: item.step });
+      } else if (item.state === "locked" && !seen) {
+        cells.set(node.id, { state: "locked", round: item.round, step: item.step });
+      }
+    });
+    const at = new Map(nodes.map((node) => [`${node.column}:${node.line}`, node]));
+    const reach = {};
+    nodes.forEach((node) => {
+      const cell = cells.get(node.id);
+      if (cell && cell.state === "triggered") reach[node.column] = Math.max(reach[node.column] || 0, node.line);
+    });
+    const painted = nodes.map((node) => {
+      const cell = cells.get(node.id) || {};
+      let state = cell.state || "idle";
+      if (state === "idle") {
+        const prev = at.get(`${node.column}:${node.line - 1}`);
+        const prevCell = prev ? cells.get(prev.id) : null;
+        const open = node.line === 1
+          ? shownLayers.has(node.layer)
+          : Boolean(prevCell && prevCell.state === "triggered");
+        if (open) state = "exposed";
+      }
+      return { ...node, state, round: cell.round == null ? null : cell.round };
+    });
+    return { ...graph, viewStep: hasStep ? step : null, reach, nodes: painted };
+  }
+
+  function matrixSvg(graph, currentId) {
+    const columns = Number(graph.columns) || 0;
+    const lines = Number(graph.lines) || 0;
+    const reach = graph.reach || {};
+    const x = (column) => MATRIX_SIDE + (column - 1) * (CELL_W + CELL_GAP);
+    const y = (line) => MATRIX_HEAD + (line - 1) * (CELL_H + CELL_GAP);
+    const parts = [];
+    for (let column = 1; column <= columns; column += 1) {
+      const reached = reach[column] ? `até L${reach[column]}` : "—";
+      parts.push(
+        `<g class="matrix-head" transform="translate(${x(column) + CELL_W / 2} 0)">`
+        + `<text class="col" y="12">C${column}</text>`
+        + `<text class="reach" y="30">${esc(reached)}</text></g>`,
+      );
+    }
+    for (let line = 1; line <= lines; line += 1) {
+      parts.push(`<text class="matrix-row" x="${MATRIX_SIDE - 8}" y="${y(line) + CELL_H / 2}">L${line}</text>`);
+    }
+    (graph.nodes || []).forEach((node) => {
+      const here = node.id === currentId ? " here current" : "";
+      const round = node.round == null ? "" : `<text class="round" x="${CELL_W - 5}" y="4">#${esc(node.round)}</text>`;
+      const tip = node.round == null
+        ? `${node.label} · ${node.path}`
+        : `${node.label} · ${node.state === "locked" ? "tentativa sem credencial" : "ativada"} na chamada ${node.round} da LLM · ${node.path}`;
+      parts.push(
+        `<g class="map-node matrix-cell ${esc(node.state || "idle")}${here}" data-node="${esc(node.id)}" transform="translate(${x(node.column)} ${y(node.line)})">`
+        + `<title>${esc(tip)}</title>`
+        + `<rect class="where" x="-4" y="-4" width="${CELL_W + 8}" height="${CELL_H + 8}" rx="8"></rect>`
+        + `<rect class="cell" width="${CELL_W}" height="${CELL_H}" rx="6"></rect>`
+        + `<text x="${CELL_W / 2}" y="${CELL_H / 2}">${esc(node.label)}</text>${round}</g>`,
+      );
+    });
+    return {
+      html: parts.join(""),
+      width: MATRIX_SIDE + columns * (CELL_W + CELL_GAP),
+      height: MATRIX_HEAD + lines * (CELL_H + CELL_GAP),
+    };
+  }
+
   function template(uid) {
     return `
       <div class="rcv-head">
@@ -256,6 +422,10 @@
     }
 
     fit() {
+      if (this.ui.clueView && this.ui.clueView.layout === "matrix" && this.ui.matrixSize) {
+        this._applyMapSize(0, 0, this.ui.matrixSize.width, this.ui.matrixSize.height);
+        return;
+      }
       this._sizeMapCard((this.ui.clueView && this.ui.clueView.nodes) || []);
     }
 
@@ -544,9 +714,7 @@
     }
 
     _sizeMapCard(nodes) {
-      const svg = this.el["map-svg"];
-      const world = this.el["map-world"];
-      if (!svg || !world || !nodes.length) return;
+      if (!nodes.length) return;
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       nodes.forEach((node) => {
         const rx = node.rx || 36;
@@ -557,6 +725,13 @@
         minY = Math.min(minY, node.y - ry);
         maxY = Math.max(maxY, node.y + ry + extra);
       });
+      this._applyMapSize(minX, minY, maxX, maxY);
+    }
+
+    _applyMapSize(minX, minY, maxX, maxY) {
+      const svg = this.el["map-svg"];
+      const world = this.el["map-world"];
+      if (!svg || !world) return;
       const width = Math.max(maxX - minX, 1) + MAP_PAD * 2;
       const height = Math.max(maxY - minY, 1) + MAP_PAD * 2;
       svg.setAttribute("width", width.toFixed(0));
@@ -637,7 +812,24 @@
       };
     }
 
+    _renderMatrix(source) {
+      const atEnd = this.ui.frames.length > 0 && this.ui.index >= this.ui.frames.length - 1;
+      const step = this._currentMapStep();
+      const graph = matrixAtStep(source, step == null ? NaN : Number(step), atEnd);
+      this.ui.clueView = graph;
+      this.ui.signature = "";
+      const drawn = matrixSvg(graph, this._currentPlace());
+      this.el["map-world"].innerHTML = drawn.html;
+      this.ui.matrixSize = drawn;
+      this._applyMapSize(0, 0, drawn.width, drawn.height);
+    }
+
     _renderPipeline() {
+      const matrix = coerceMatrix(this.ui.clueGraph);
+      if (matrix) {
+        this._renderMatrix(withRounds(matrix, this.ui.trajEvents));
+        return;
+      }
       const graph = this._graphAtStep(this.ui.clueGraph);
       this.ui.clueView = graph;
       if (!graph || !(graph.nodes || []).length) return;
@@ -864,5 +1056,6 @@
   }
 
   window.RunCanvasView = RunCanvasView;
+  window.ClueMatrix = { atStep: matrixAtStep, svg: matrixSvg, coerce: coerceMatrix, withRounds };
   window.formatOpenrouterSummary = formatOpenrouterSummary;
 })();

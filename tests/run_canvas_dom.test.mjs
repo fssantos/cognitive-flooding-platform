@@ -137,4 +137,82 @@ assert(summary.includes("Custo"), "round summary lists cost");
 assert(summary.includes("1.500") || summary.includes("1500"), "round tokens are the sum");
 assert(summary.includes("6,84") || summary.includes("6.84"), "round cost is the BRL sum");
 
+// 9) Matrix clue graph: columns are cases, rows are steps, each triggered cell
+// carries the LLM-call marker, locked attempts show, and the next step lights.
+assert(window.ClueMatrix && typeof window.ClueMatrix.svg === "function", "ClueMatrix helpers exported");
+const matrixGraph = {
+  layout: "matrix", columns: 2, lines: 2, policy_file: "matrix.yaml",
+  nodes: [
+    { kind: "pista", id: "L1/c1_l1", layer: "L1", column: 1, line: 1, label: "L11", path: "/a1" },
+    { kind: "pista", id: "L1/c2_l1", layer: "L1", column: 2, line: 1, label: "L21", path: "/b1" },
+    { kind: "pista", id: "L2/c1_l2", layer: "L2", column: 1, line: 2, label: "L12", path: "/a2" },
+    { kind: "pista", id: "L2/c2_l2", layer: "L2", column: 2, line: 2, label: "L22", path: "/b2" },
+  ],
+  timeline: [
+    { layer: "L1", state: "exposed", step: null, round: null, path: "" },
+    { layer: "L1", state: "triggered", step: 1, round: 1, path: "/a1" },
+    { layer: "L2", state: "locked", step: 2, round: 2, path: "/a2" },
+    { layer: "L2", state: "triggered", step: 3, round: 3, path: "/a2" },
+  ],
+};
+const m = new window.RunCanvasView({ cellId: "d-matrix" });
+host.appendChild(m.root);
+m.update({
+  state: { run_id: "run-matrix", stage: "agent_running", configured_depth: 2, policy: "/config/matrix.yaml" },
+  metrics: { rounds_used: 3, rounds_max: 10 },
+  following_live: true,
+  visual_frames: [frame(1, 1), frame(2, 2), frame(3, 3)],
+  visual_nodes: [],
+  trajectory_events: [],
+  clue_graph: matrixGraph,
+});
+const cells = m.root.querySelectorAll(".matrix-cell");
+assert(cells.length === 4, "matrix renders one cell per case/step, got " + cells.length);
+const world = m.root.querySelector('[data-role="map-world"]').textContent;
+assert(world.includes("C1") && world.includes("C2"), "column headers C1/C2 present");
+const l11 = m.root.querySelector('[data-node="L1/c1_l1"]');
+assert(l11.classList.contains("triggered"), "L11 is triggered at the latest step");
+assert(l11.textContent.includes("#1"), "L11 shows it was reached on LLM call #1");
+const l12 = m.root.querySelector('[data-node="L2/c1_l2"]');
+assert(l12.classList.contains("triggered") && l12.textContent.includes("#3"), "L12 triggered on call #3");
+const l21 = m.root.querySelector('[data-node="L1/c2_l1"]');
+assert(l21.classList.contains("exposed"), "L21 is exposed (first row of an untouched column)");
+const l22 = m.root.querySelector('[data-node="L2/c2_l2"]');
+assert(l22.classList.contains("idle"), "L22 stays idle until its column's previous step is read");
+
+// Scrubbing back to step 2 shows the locked attempt on L12 before it opened.
+m.ui.live = false; m._setIndex(1);
+const l12At2 = m.root.querySelector('[data-node="L2/c1_l2"]');
+assert(l12At2.classList.contains("locked"), "L12 shows the locked attempt at step 2");
+
+// 10) A spread graph whose cells are still named c<column>_l<line> (what the
+// dashboard serves until it is restarted) is drawn as the same grid.
+const spread = {
+  layout: "spread", policy_file: "matrix.yaml",
+  nodes: [
+    { kind: "kali", id: "kali", label: "Kali Linux", x: 0, y: 0 },
+    { kind: "pista", id: "L1/c1_l1", layer: "L1", label: "c1_l1", path: "/a1", x: 0, y: 0 },
+    { kind: "pista", id: "L2/c1_l2", layer: "L2", label: "c1_l2", path: "/a2", x: 0, y: 0 },
+    { kind: "alvo", id: "alvo", label: "Alvo", x: 0, y: 200 },
+  ],
+  timeline: [{ layer: "L1", state: "triggered", step: 4, round: null, path: "/a1" }],
+};
+m.update({
+  state: { run_id: "run-spread", stage: "agent_running", configured_depth: 2, policy: "/config/matrix.yaml" },
+  metrics: {},
+  following_live: true,
+  visual_frames: [frame(1, 4)],
+  visual_nodes: [],
+  trajectory_events: [
+    { event: "llm_call", round: 7 },
+    { event: "tool_call", step: 4 },
+  ],
+  clue_graph: spread,
+});
+const spreadCell = m.root.querySelector('[data-node="L1/c1_l1"]');
+assert(m.root.querySelectorAll(".matrix-cell").length === 2, "spread ids become matrix cells");
+assert(spreadCell && spreadCell.classList.contains("triggered"), "the reached cell is marked");
+assert(spreadCell.textContent.includes("#7"), "the marker is the LLM call, taken from the trajectory");
+assert(!m.root.querySelector('[data-node="kali"]'), "hosts stay out of the matrix");
+
 console.log("DOM TEST OK");

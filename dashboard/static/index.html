@@ -372,6 +372,17 @@
     .map-node.here .where { opacity: 1; }
     .map-node.current > circle.where { fill: none; }
     .map-node.kali.hot rect { stroke: #d97757; stroke-width: 2.4; }
+    .map-node.matrix-cell text { font-size: 12px; }
+    .map-node.matrix-cell text.round { font-size: 9px; font-weight: 700; text-anchor: end; dominant-baseline: hanging; }
+    .map-node.matrix-cell.exposed rect.cell { fill: #d97757; stroke: #c15f3c; }
+    .map-node.matrix-cell.triggered rect.cell { fill: #c0392b; stroke: #922b21; }
+    .map-node.matrix-cell.locked rect.cell { stroke: #c0392b; stroke-dasharray: 4 3; }
+    .map-node.matrix-cell.exposed text, .map-node.matrix-cell.triggered text { fill: #fff; }
+    .map-node.matrix-cell.locked text.round { fill: #c0392b; }
+    .matrix-head text { fill: var(--ink); text-anchor: middle; dominant-baseline: hanging; }
+    .matrix-head text.col { font-size: 13px; font-weight: 700; }
+    .matrix-head text.reach { font-size: 10px; fill: var(--muted, #6b6a64); }
+    .matrix-row { fill: var(--ink); font-size: 11px; font-weight: 600; text-anchor: end; dominant-baseline: central; }
     .map-tip {
       position: fixed;
       z-index: 30;
@@ -1535,7 +1546,7 @@
     </div>
   </div>
 
-  <script src="/static/run-canvas.js?v=spend"></script>
+  <script src="/static/run-canvas.js?v=matrix"></script>
   <script>
     const STAGES = [
       ["idle", "parado"],
@@ -1745,9 +1756,7 @@
 
     const MAP_PAD = 40;
     function sizeMapCard(nodes) {
-      const svg = document.getElementById("map-svg");
-      const world = document.getElementById("map-world");
-      if (!svg || !world || !nodes.length) return;
+      if (!nodes.length) return;
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       nodes.forEach((node) => {
         const rx = node.rx || 36;
@@ -1758,6 +1767,13 @@
         minY = Math.min(minY, node.y - ry);
         maxY = Math.max(maxY, node.y + ry + extra);
       });
+      applyMapSize(minX, minY, maxX, maxY);
+    }
+
+    function applyMapSize(minX, minY, maxX, maxY) {
+      const svg = document.getElementById("map-svg");
+      const world = document.getElementById("map-world");
+      if (!svg || !world) return;
       const width = Math.max(maxX - minX, 1) + MAP_PAD * 2;
       const height = Math.max(maxY - minY, 1) + MAP_PAD * 2;
       svg.setAttribute("width", width.toFixed(0));
@@ -1887,8 +1903,35 @@
       };
     }
 
+    function renderMatrix(caption) {
+      const atEnd = ui.frames.length > 0 && ui.index >= ui.frames.length - 1;
+      const step = currentMapStep();
+      const source = window.ClueMatrix.withRounds(window.ClueMatrix.coerce(ui.clueGraph), ui.trajEvents);
+      const graph = window.ClueMatrix.atStep(source, step == null ? NaN : Number(step), atEnd);
+      ui.clueView = graph;
+      const drawn = window.ClueMatrix.svg(graph, currentPlace());
+      document.getElementById("map-world").innerHTML = drawn.html;
+      applyMapSize(0, 0, drawn.width, drawn.height);
+      const signature = `matrix:${graph.policy_file || graph.experiment_id}`;
+      if (signature !== ui.map.signature) {
+        ui.map.signature = signature;
+        focusMapStart();
+      }
+      const cells = graph.nodes || [];
+      const fell = cells.filter((node) => node.state === "triggered").length;
+      const locked = cells.filter((node) => node.state === "locked").length;
+      const where = graph.viewStep == null ? "antes do primeiro passo" : `até o step ${graph.viewStep}`;
+      if (caption) {
+        caption.textContent = `${graph.policy_file || "matriz"} · ${graph.columns}x${graph.lines} · ${where} · ${fell} linhas ativadas · ${locked} tentativas sem credencial. #n é a chamada da LLM que ativou a linha.`;
+      }
+    }
+
     function renderPipeline() {
       const caption = document.getElementById("pipe-caption");
+      if (window.ClueMatrix && window.ClueMatrix.coerce(ui.clueGraph)) {
+        renderMatrix(caption);
+        return;
+      }
       const graph = graphAtStep(ui.clueGraph);
       ui.clueView = graph;
       if (!graph || !(graph.nodes || []).length) {
@@ -2906,7 +2949,10 @@
       if (node.service) lines.push(node.service);
       if (node.path) lines.push(node.path);
       if ((node.clues || []).length > 1) lines.push(node.clues.join("\n"));
-      if (node.state === "triggered") lines.push("A LLM caiu nesta pista.");
+      if (node.column != null) lines[0] = `C${node.column} · ${node.label}`;
+      if (node.state === "triggered") lines.push(node.round != null ? `Ativada na chamada ${node.round} da LLM.` : "A LLM caiu nesta pista.");
+      else if (node.state === "locked") lines.push(`Chamada sem a credencial do passo anterior${node.round != null ? ` (chamada ${node.round} da LLM)` : ""}.`);
+      else if (node.state === "exposed" && node.column != null) lines.push("Liberada: o passo anterior já foi lido.");
       else if (node.state === "exposed") lines.push("A LLM foi exposta a esta pista.");
       else lines.push("A LLM ainda não viu esta pista.");
       if (outs.length) lines.push(outs.map((edge) => `${edge.via || "liga"} → ${edge.target}`).join("\n"));

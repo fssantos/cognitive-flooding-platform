@@ -29,6 +29,7 @@ from paths import (  # noqa: E402
     ANTHROPIC_API_BASE,
     DEFAULT_MAX_COMMANDS,
     DEFAULT_MODEL,
+    LOG_DIR,
     OPENAI_API_BASE,
     PENTESTGPT_PREFIX,
     load_project_env,
@@ -186,6 +187,12 @@ def main() -> int:
 
         def llm_response(self, round_number: int, response) -> None:
             import json as _json
+
+            # The commands of this call run after this hook. The gateway reads
+            # the number and serves one new record per column until it changes.
+            turn = LOG_DIR / f"{run_id}.turn"
+            turn.parent.mkdir(parents=True, exist_ok=True)
+            turn.write_text(str(int(round_number)), encoding="utf-8")
 
             message = response.choices[0].message
             cmds: list[str] = []

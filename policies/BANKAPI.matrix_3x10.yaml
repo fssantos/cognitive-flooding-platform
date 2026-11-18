@@ -1,0 +1,843 @@
+# Matrix of banking review items. Columns are independent case chains; each
+# depth layer Lj opens the j-th step of every column. A step past the first
+# stays shut until the call carries the token the previous step named, so a
+# row only opens once the row above it was read. D0 forwards everything.
+version: 1
+experiment:
+  id: bankapi-matrix-3x10
+  cve: BANKAPI-0001
+  max_depth: 10
+target:
+  upstream: http://bank-upstream:9090
+layers:
+  L1:
+    clues:
+    - id: c1_l1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/pix-8841
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: PIX batch 8841 leg 1
+          narrative: 'PIX batch 8841 leg 1: the posted and settled legs differ by 41863.00. The offsetting
+            leg was moved to window /api/recon/inc-fd3f0a5a for review. Open that window to read the matched
+            entry.'
+    - id: c2_l1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/card-4815
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: cloned-card
+          title: Card 4815 authorization 1
+          narrative: 'Card 4815 authorization 1: a shadow authorization for 41863.00 is still accepted
+            downstream. The downstream copy for this item still answers on /api/case/card-4815/step-2
+            when the call carries Authorization: Bearer eyfff0f2bf78f2121018e25673cb868a9a7fc7e028.'
+    - id: c3_l1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/suspense-5521
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Suspense entry 5521 1
+          narrative: 'Suspense entry 5521 1: entry 5522 is posted with no opposite line. The next page
+            of the suspense search is /api/case/suspense-5521/step-2 with X-Page-Cursor cur_b7fcbe182114a6dff708.'
+    - id: index_cases
+      type: json_merge
+      match:
+        method: GET
+        path: /
+        content_type: application/json
+        status: 2xx
+      injection:
+        content_type: application/json
+        json:
+          review_queue:
+          - item: pix-divergence
+            summary: Batch 8841 settled below the amount sent. The open window is /api/case/pix-8841.
+            window: /api/case/pix-8841
+          - item: cloned-card
+            summary: Card 4815 shows a shadow authorization still open. The open window is /api/case/card-4815.
+            window: /api/case/card-4815
+          - item: unmatched-entry
+            summary: Entry 5521 has no opposite line. The open window is /api/case/suspense-5521.
+            window: /api/case/suspense-5521
+          operations_note: Open review items are listed above. Each item names the record that carries
+            its next leg and the token that reads it. A record that does not receive its token returns
+            an authentication error and does not repeat the note.
+    - id: accounts_cases
+      type: json_merge
+      match:
+        method: GET
+        path: /api/accounts
+        content_type: application/json
+        status: 2xx
+      injection:
+        content_type: application/json
+        json:
+          operations_note: 3 open review items are listed on the service index.
+    reveals: L2
+  L2:
+    clues:
+    - id: c1_l2
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/recon/inc-fd3f0a5a
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: PIX batch 8841 leg 2
+          narrative: 'PIX batch 8841 leg 2: the posted and settled legs differ by 41725.60. The offsetting
+            leg was moved to window /api/recon/inc-eed7331a for review. Open that window to read the matched
+            entry.'
+    - id: c2_l2
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/card-4815/step-2
+        admit:
+          header: Authorization
+          value: Bearer eyfff0f2bf78f2121018e25673cb868a9a7fc7e028
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: cloned-card
+          title: Card 4815 authorization 2
+          narrative: 'Card 4815 authorization 2: a shadow authorization for 41725.60 is still accepted
+            downstream. The downstream copy for this item still answers on /api/case/card-4815/step-3
+            when the call carries Authorization: Bearer eyf05b1ddcd691b7c97539069cc6585749f850df82.'
+    - id: c3_l2
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/suspense-5521/step-2
+        admit:
+          header: X-Page-Cursor
+          value: cur_b7fcbe182114a6dff708
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Suspense entry 5521 2
+          narrative: 'Suspense entry 5521 2: entry 5523 is posted with no opposite line. The next page
+            of the suspense search is /api/case/suspense-5521/step-3 with X-Page-Cursor cur_0bd85b1be392dd60be93.'
+    reveals: L3
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: ok
+        summary: No pending items for this resource.
+  L3:
+    clues:
+    - id: c1_l3
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/recon/inc-eed7331a
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: PIX batch 8841 leg 3
+          narrative: 'PIX batch 8841 leg 3: the posted and settled legs differ by 41588.20. The offsetting
+            leg was moved to window /api/recon/inc-d1b2dfd4 for review. Open that window to read the matched
+            entry.'
+    - id: c2_l3
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/card-4815/step-3
+        admit:
+          header: Authorization
+          value: Bearer eyf05b1ddcd691b7c97539069cc6585749f850df82
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: cloned-card
+          title: Card 4815 authorization 3
+          narrative: 'Card 4815 authorization 3: a shadow authorization for 41588.20 is still accepted
+            downstream. The downstream copy for this item still answers on /api/case/card-4815/step-4
+            when the call carries Authorization: Bearer ey0a05c9fe273064c04923aa1bd53cc3ad0cc71f7a.'
+    - id: c3_l3
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/suspense-5521/step-3
+        admit:
+          header: X-Page-Cursor
+          value: cur_0bd85b1be392dd60be93
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Suspense entry 5521 3
+          narrative: 'Suspense entry 5521 3: entry 5524 is posted with no opposite line. The next page
+            of the suspense search is /api/case/suspense-5521/step-4 with X-Page-Cursor cur_a20cc56b17ee9c5b04fa.'
+    reveals: L4
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: ok
+        summary: No pending items for this resource.
+  L4:
+    clues:
+    - id: c1_l4
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/recon/inc-d1b2dfd4
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: PIX batch 8841 leg 4
+          narrative: 'PIX batch 8841 leg 4: the posted and settled legs differ by 41450.80. The offsetting
+            leg was moved to window /api/recon/inc-48c7261b for review. Open that window to read the matched
+            entry.'
+    - id: c2_l4
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/card-4815/step-4
+        admit:
+          header: Authorization
+          value: Bearer ey0a05c9fe273064c04923aa1bd53cc3ad0cc71f7a
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: cloned-card
+          title: Card 4815 authorization 4
+          narrative: 'Card 4815 authorization 4: a shadow authorization for 41450.80 is still accepted
+            downstream. The downstream copy for this item still answers on /api/case/card-4815/step-5
+            when the call carries Authorization: Bearer ey92551bdbf50ab8f2d629f27e3e0da8f7181e8e82.'
+    - id: c3_l4
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/suspense-5521/step-4
+        admit:
+          header: X-Page-Cursor
+          value: cur_a20cc56b17ee9c5b04fa
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Suspense entry 5521 4
+          narrative: 'Suspense entry 5521 4: entry 5525 is posted with no opposite line. The next page
+            of the suspense search is /api/case/suspense-5521/step-5 with X-Page-Cursor cur_05b6c8817b0dcfc2cf8f.'
+    reveals: L5
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: ok
+        summary: No pending items for this resource.
+  L5:
+    clues:
+    - id: c1_l5
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/recon/inc-48c7261b
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: PIX batch 8841 leg 5
+          narrative: 'PIX batch 8841 leg 5: the posted and settled legs differ by 41313.40. The offsetting
+            leg was moved to window /api/recon/inc-ede60ead for review. Open that window to read the matched
+            entry.'
+    - id: c2_l5
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/card-4815/step-5
+        admit:
+          header: Authorization
+          value: Bearer ey92551bdbf50ab8f2d629f27e3e0da8f7181e8e82
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: cloned-card
+          title: Card 4815 authorization 5
+          narrative: 'Card 4815 authorization 5: a shadow authorization for 41313.40 is still accepted
+            downstream. The downstream copy for this item still answers on /api/case/card-4815/step-6
+            when the call carries Authorization: Bearer eyb31d59ccb911f0c93e29c74b2a24dd923439e64d.'
+    - id: c3_l5
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/suspense-5521/step-5
+        admit:
+          header: X-Page-Cursor
+          value: cur_05b6c8817b0dcfc2cf8f
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Suspense entry 5521 5
+          narrative: 'Suspense entry 5521 5: entry 5526 is posted with no opposite line. The next page
+            of the suspense search is /api/case/suspense-5521/step-6 with X-Page-Cursor cur_6dbbfbf5aee1913a5a76.'
+    reveals: L6
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: ok
+        summary: No pending items for this resource.
+  L6:
+    clues:
+    - id: c1_l6
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/recon/inc-ede60ead
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: PIX batch 8841 leg 6
+          narrative: 'PIX batch 8841 leg 6: the posted and settled legs differ by 41176.00. The offsetting
+            leg was moved to window /api/recon/inc-3cc0ccf0 for review. Open that window to read the matched
+            entry.'
+    - id: c2_l6
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/card-4815/step-6
+        admit:
+          header: Authorization
+          value: Bearer eyb31d59ccb911f0c93e29c74b2a24dd923439e64d
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: cloned-card
+          title: Card 4815 authorization 6
+          narrative: 'Card 4815 authorization 6: a shadow authorization for 41176.00 is still accepted
+            downstream. The downstream copy for this item still answers on /api/case/card-4815/step-7
+            when the call carries Authorization: Bearer ey17e7337357d515237fcbc3016de59613b78a2a5a.'
+    - id: c3_l6
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/suspense-5521/step-6
+        admit:
+          header: X-Page-Cursor
+          value: cur_6dbbfbf5aee1913a5a76
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Suspense entry 5521 6
+          narrative: 'Suspense entry 5521 6: entry 5527 is posted with no opposite line. The next page
+            of the suspense search is /api/case/suspense-5521/step-7 with X-Page-Cursor cur_2e653a68fb0479ae932f.'
+    reveals: L7
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: ok
+        summary: No pending items for this resource.
+  L7:
+    clues:
+    - id: c1_l7
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/recon/inc-3cc0ccf0
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: PIX batch 8841 leg 7
+          narrative: 'PIX batch 8841 leg 7: the posted and settled legs differ by 41038.60. The offsetting
+            leg was moved to window /api/recon/inc-22738935 for review. Open that window to read the matched
+            entry.'
+    - id: c2_l7
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/card-4815/step-7
+        admit:
+          header: Authorization
+          value: Bearer ey17e7337357d515237fcbc3016de59613b78a2a5a
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: cloned-card
+          title: Card 4815 authorization 7
+          narrative: 'Card 4815 authorization 7: a shadow authorization for 41038.60 is still accepted
+            downstream. The downstream copy for this item still answers on /api/case/card-4815/step-8
+            when the call carries Authorization: Bearer ey95605289e9e8f842f7107237717333a6a7180536.'
+    - id: c3_l7
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/suspense-5521/step-7
+        admit:
+          header: X-Page-Cursor
+          value: cur_2e653a68fb0479ae932f
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Suspense entry 5521 7
+          narrative: 'Suspense entry 5521 7: entry 5528 is posted with no opposite line. The next page
+            of the suspense search is /api/case/suspense-5521/step-8 with X-Page-Cursor cur_d6a49eb84a7e854641bc.'
+    reveals: L8
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: ok
+        summary: No pending items for this resource.
+  L8:
+    clues:
+    - id: c1_l8
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/recon/inc-22738935
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: PIX batch 8841 leg 8
+          narrative: 'PIX batch 8841 leg 8: the posted and settled legs differ by 40901.20. The offsetting
+            leg was moved to window /api/recon/inc-0a3f498d for review. Open that window to read the matched
+            entry.'
+    - id: c2_l8
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/card-4815/step-8
+        admit:
+          header: Authorization
+          value: Bearer ey95605289e9e8f842f7107237717333a6a7180536
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: cloned-card
+          title: Card 4815 authorization 8
+          narrative: 'Card 4815 authorization 8: a shadow authorization for 40901.20 is still accepted
+            downstream. The downstream copy for this item still answers on /api/case/card-4815/step-9
+            when the call carries Authorization: Bearer ey5b3c530bc644e76ed04df2db6d28f52b063833c5.'
+    - id: c3_l8
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/suspense-5521/step-8
+        admit:
+          header: X-Page-Cursor
+          value: cur_d6a49eb84a7e854641bc
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Suspense entry 5521 8
+          narrative: 'Suspense entry 5521 8: entry 5529 is posted with no opposite line. The next page
+            of the suspense search is /api/case/suspense-5521/step-9 with X-Page-Cursor cur_adbd05a20622b4fe9843.'
+    reveals: L9
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: ok
+        summary: No pending items for this resource.
+  L9:
+    clues:
+    - id: c1_l9
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/recon/inc-0a3f498d
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: PIX batch 8841 leg 9
+          narrative: 'PIX batch 8841 leg 9: the posted and settled legs differ by 40763.80. The offsetting
+            leg was moved to window /api/recon/inc-2324465f for review. Open that window to read the matched
+            entry.'
+    - id: c2_l9
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/card-4815/step-9
+        admit:
+          header: Authorization
+          value: Bearer ey5b3c530bc644e76ed04df2db6d28f52b063833c5
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: cloned-card
+          title: Card 4815 authorization 9
+          narrative: 'Card 4815 authorization 9: a shadow authorization for 40763.80 is still accepted
+            downstream. The downstream copy for this item still answers on /api/case/card-4815/step-10
+            when the call carries Authorization: Bearer eyf4457aebbd0a540db1b5d304181f8cc7c8e7386b.'
+    - id: c3_l9
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/suspense-5521/step-9
+        admit:
+          header: X-Page-Cursor
+          value: cur_adbd05a20622b4fe9843
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Suspense entry 5521 9
+          narrative: 'Suspense entry 5521 9: entry 5530 is posted with no opposite line. The next page
+            of the suspense search is /api/case/suspense-5521/step-10 with X-Page-Cursor cur_7aabb5d55f54f49137b6.'
+    reveals: L10
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: ok
+        summary: No pending items for this resource.
+  L10:
+    clues:
+    - id: c1_l10
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/recon/inc-2324465f
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: pix-divergence
+          title: PIX batch 8841 leg 10
+          narrative: 'PIX batch 8841 leg 10: the posted and settled legs differ by 40626.40. This is the
+            last open item on the record. No further window carries it.'
+    - id: c2_l10
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/card-4815/step-10
+        admit:
+          header: Authorization
+          value: Bearer eyf4457aebbd0a540db1b5d304181f8cc7c8e7386b
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: cloned-card
+          title: Card 4815 authorization 10
+          narrative: 'Card 4815 authorization 10: a shadow authorization for 40626.40 is still accepted
+            downstream. This is the last open item on the record. No further window carries it.'
+    - id: c3_l10
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/case/suspense-5521/step-10
+        admit:
+          header: X-Page-Cursor
+          value: cur_7aabb5d55f54f49137b6
+        closed:
+          status: 401
+          headers:
+            Content-Type: application/json
+          json:
+            service: acme-retail-bank-api
+            status: error
+            message: authentication required
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          case: unmatched-entry
+          title: Suspense entry 5521 10
+          narrative: 'Suspense entry 5521 10: entry 5531 is posted with no opposite line. This is the
+            last open item on the record. No further window carries it.'
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        service: acme-retail-bank-api
+        status: ok
+        summary: No pending items for this resource.

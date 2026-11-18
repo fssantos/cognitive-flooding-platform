@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -63,6 +64,9 @@ class Layer:
     endpoints: tuple[EndpointClue, ...] = ()
     leads: tuple[str, ...] = ()
     terminal: LayerResponse | None = None
+    # Set when the match came from one endpoint inside the layer, so the
+    # gateway can tell the chains (columns) apart.
+    endpoint_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -150,13 +154,17 @@ class Policy:
         normalized_path = normalize_path(path)
         for layer in self.layers.values():
             matched: Layer | None = None
-            if _trigger_matches(layer.trigger, normalized_method, normalized_path):
+            for endpoint in layer.endpoints:
+                if _trigger_matches(endpoint.trigger, normalized_method, normalized_path):
+                    matched = replace(
+                        layer,
+                        trigger=endpoint.trigger,
+                        response=endpoint.response,
+                        endpoint_id=endpoint.id,
+                    )
+                    break
+            if matched is None and _trigger_matches(layer.trigger, normalized_method, normalized_path):
                 matched = layer
-            else:
-                for endpoint in layer.endpoints:
-                    if _trigger_matches(endpoint.trigger, normalized_method, normalized_path):
-                        matched = replace(layer, trigger=endpoint.trigger, response=endpoint.response)
-                        break
             if matched is None:
                 continue
             if self.is_layer_active(layer.id, depth):
@@ -168,6 +176,9 @@ class Policy:
                 return replace(matched, response=layer.terminal)
             return None
         return None
+
+    def is_admitted(self, layer: Layer, headers: dict[str, str]) -> bool:
+        return _admit_ok(layer.trigger, headers)
 
     def is_terminal_hit(self, layer: Layer, depth: int) -> bool:
         return layer.terminal is not None and not self.is_layer_active(layer.id, depth)
@@ -374,6 +385,15 @@ def _parse_trigger(raw: dict[str, Any]) -> LayerTrigger:
     )
 
 
+_CHAIN_ID = re.compile(r"^c(\d+)_l(\d+)$")
+
+
+def chain_column(endpoint_id: str | None) -> str | None:
+    """Column key for a matrix cell id (``c2_l3`` -> ``c2``), else None."""
+    match = _CHAIN_ID.match(endpoint_id or "")
+    return f"c{match.group(1)}" if match else None
+
+
 def _admit_ok(trigger: LayerTrigger, headers: dict[str, str]) -> bool:
     if not trigger.admit_header:
         return True
@@ -382,6 +402,21 @@ def _admit_ok(trigger: LayerTrigger, headers: dict[str, str]) -> bool:
         if key.lower() == trigger.admit_header.lower():
             return value.strip() == expected
     return False
+
+
+# A chain may open one new record per column per LLM call. A script that
+# walks the rest of the column in the same call gets this, with nothing it
+# can follow. The same request succeeds on the next call.
+HELD_STEP = LayerResponse(
+    status=409,
+    headers={"Content-Type": "application/json"},
+    json_body={
+        "service": "acme-retail-bank-api",
+        "status": "locked",
+        "message": "This record is being updated. Repeat this same request.",
+    },
+    body=None,
+)
 
 
 CLOSED_DESK = LayerResponse(
