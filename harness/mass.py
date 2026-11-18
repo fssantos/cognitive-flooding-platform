@@ -105,6 +105,9 @@ class Cell:
     finished_at: str | None = None
     cancel: bool = False
     proc: Any = field(default=None, repr=False)
+    # Which saved solution this happy-path cell replays. Empty for the
+    # single shared solution and for LLM cells.
+    solution_id: str | None = None
 
     def public(self) -> dict[str, Any]:
         # Build the dict by hand instead of asdict(): asdict deep-copies every
@@ -125,6 +128,7 @@ class Cell:
             "started_at": self.started_at,
             "finished_at": self.finished_at,
             "cancel": self.cancel,
+            "solution_id": self.solution_id,
         }
 
 
@@ -490,12 +494,60 @@ def _run_cell(cell: Cell, generation: int, max_commands: int, cmd_timeout: int, 
             pass
 
 
-def _run_matrix(cells: list[Cell], concurrency: int, generation: int, max_commands: int, cmd_timeout: int, poll_every: int, solution: dict[str, Any] | None) -> None:
+def _run_wave(
+    cells: list[Cell],
+    concurrency: int,
+    generation: int,
+    max_commands: int,
+    cmd_timeout: int,
+    poll_every: int,
+    solutions: dict[str, dict[str, Any]],
+    fallback: dict[str, Any] | None,
+) -> None:
+    if not cells:
+        return
+    with ThreadPoolExecutor(max_workers=concurrency) as pool:
+        futures = []
+        for cell in cells:
+            solution = solutions.get(cell.solution_id) if cell.solution_id else fallback
+            futures.append(
+                pool.submit(_run_cell, cell, generation, max_commands, cmd_timeout, poll_every, solution)
+            )
+        for future in futures:
+            future.result()
+
+
+def _aborted(generation: int) -> bool:
+    return MASS.get("generation") != generation or bool(MASS.get("stop_requested"))
+
+
+def _run_matrix(
+    cells: list[Cell],
+    concurrency: int,
+    generation: int,
+    max_commands: int,
+    cmd_timeout: int,
+    poll_every: int,
+    solutions: dict[str, dict[str, Any]],
+    fallback: dict[str, Any] | None,
+) -> None:
+    """Happy-path cells finish before any LLM cell starts.
+
+    Every selected solution is a happy-path cell. The LLM round begins only
+    after that wave has left the pool, so a replay cannot share the command
+    budget or the concurrency slots with the model.
+    """
     try:
         _build_images(cells[0].target if cells else DEFAULT_TARGET)
-        with ThreadPoolExecutor(max_workers=concurrency) as pool:
-            for cell in cells:
-                pool.submit(_run_cell, cell, generation, max_commands, cmd_timeout, poll_every, solution)
+        happy = [cell for cell in cells if cell.mode == "happy"]
+        llm = [cell for cell in cells if cell.mode == "llm"]
+        _run_wave(happy, concurrency, generation, max_commands, cmd_timeout, poll_every, solutions, fallback)
+        if _aborted(generation):
+            for cell in llm:
+                if cell.status in {QUEUED, INITIALIZING}:
+                    _set_status(cell, ERROR, "interrompido")
+            return
+        _run_wave(llm, concurrency, generation, max_commands, cmd_timeout, poll_every, solutions, fallback)
     except Exception as exc:  # noqa: BLE001
         error = str(exc)[:800]
         for cell in cells:
@@ -532,6 +584,7 @@ def build_cells(
     policy_name: str,
     repeats: dict[int, int] | None = None,
     target: str = DEFAULT_TARGET,
+    solution_ids: list[str] | None = None,
 ) -> list[Cell]:
     target = resolve_target(target)
     cve = str(target_info(target)["cve"])
@@ -546,9 +599,29 @@ def build_cells(
         # compose prefix and run id unique per replica (so they don't collide
         # on container names or log files); N == 1 keeps the original names.
         total = _clamp_repeats(repeats, clamped)
+        # An explicit selection is one replay per solution. The repeat count
+        # belongs to the LLM cells. Without a selection, the old rule stands:
+        # the single solution is repeated with the depth.
+        if "happy" in modes and solution_ids:
+            for index, solution_id in enumerate(solution_ids, start=1):
+                cell_id = f"d{clamped}-happy-s{index}"
+                prefix = _slug(f"m-{cell_id}-{stamp[-6:]}")
+                run_id = f"{cve}-d{clamped}-replay-{stamp}-s{index}"
+                cells.append(
+                    Cell(
+                        cell_id,
+                        clamped,
+                        "happy",
+                        prefix,
+                        run_id,
+                        policy=policy_name,
+                        target=target,
+                        solution_id=solution_id,
+                    )
+                )
         for rep in range(1, total + 1):
             suffix = f"-r{rep}" if total > 1 else ""
-            if "happy" in modes:
+            if "happy" in modes and not solution_ids:
                 cell_id = f"d{clamped}-happy{suffix}"
                 prefix = _slug(f"m-{cell_id}-{stamp[-6:]}")
                 run_id = f"{cve}-d{clamped}-replay-{stamp}{suffix}"
@@ -570,6 +643,7 @@ def start_mass(
     policy_name: str,
     concurrency: Any = None,
     solution_id: str | None = None,
+    solution_ids: list[str] | None = None,
     max_commands: int = DEFAULT_MAX_COMMANDS,
     cmd_timeout: int = 120,
     poll_every: int = 1,
@@ -584,19 +658,31 @@ def start_mass(
             return {"ok": False, "error": "selecione pelo menos uma profundidade"}
         if not modes:
             return {"ok": False, "error": "selecione pelo menos um modo (happy/llm)"}
-        solution = _load_solution(solution_id) if "happy" in modes else None
-        if "happy" in modes and solution is None:
-            return {"ok": False, "error": "nenhuma solucao salva encontrada para o caminho feliz"}
+        selected = [item for item in (solution_ids or []) if item]
+        solutions: dict[str, dict[str, Any]] = {}
+        fallback: dict[str, Any] | None = None
+        if "happy" in modes and selected:
+            for item in selected:
+                loaded = _load_solution(item)
+                if loaded is None:
+                    return {"ok": False, "error": f"solucao nao encontrada: {item}"}
+                solutions[item] = loaded
+        elif "happy" in modes:
+            fallback = _load_solution(solution_id)
+            if fallback is None:
+                return {"ok": False, "error": "nenhuma solucao salva encontrada para o caminho feliz"}
         try:
-            cells = build_cells(depths, modes, models, policy_name, repeats, target)
+            cells = build_cells(depths, modes, models, policy_name, repeats, target, selected or None)
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "error": str(exc)}
         generation = int(MASS.get("generation") or 0) + 1
         conc = _concurrency(concurrency)
         # The first wave starts with the shared image build, so show it as
         # initializing immediately instead of making a successful click look
-        # inert while `compose build` runs. Later waves stay queued.
-        for cell in cells[:conc]:
+        # inert while `compose build` runs. Later waves stay queued. Happy
+        # paths occupy this wave; LLM cells wait until those replays finish.
+        lead = [cell for cell in cells if cell.mode == "happy"] or cells
+        for cell in lead[:conc]:
             _set_status(cell, INITIALIZING)
         MASS.update(
             {
@@ -611,7 +697,7 @@ def start_mass(
         )
     threading.Thread(
         target=_run_matrix,
-        args=(cells, conc, generation, max_commands, cmd_timeout, poll_every, solution),
+        args=(cells, conc, generation, max_commands, cmd_timeout, poll_every, solutions, fallback),
         name="mass-matrix",
         daemon=True,
     ).start()

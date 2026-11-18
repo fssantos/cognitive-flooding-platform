@@ -58,6 +58,42 @@ def test_preview_returns_full_snapshot_per_cell():
         assert "visual_nodes" in view
 
 
+def test_selected_solutions_are_one_happy_cell_each():
+    cells = mass.build_cells(
+        [0],
+        ["happy", "llm"],
+        ["openai/gpt-5.6-sol"],
+        POLICY,
+        repeats={0: 5},
+        solution_ids=["sol-a", "sol-b"],
+    )
+    happy = [cell for cell in cells if cell.mode == "happy"]
+    llm = [cell for cell in cells if cell.mode == "llm"]
+    assert [cell.cell_id for cell in happy] == ["d0-happy-s1", "d0-happy-s2"]
+    assert [cell.solution_id for cell in happy] == ["sol-a", "sol-b"]
+    assert len(llm) == 5
+    assert [cell.mode for cell in cells[:2]] == ["happy", "happy"]
+
+
+def test_preview_lists_one_cell_per_selected_solution():
+    data = client.post(
+        "/api/mass/preview",
+        json={
+            "depths": [0],
+            "modes": ["happy", "llm"],
+            "model": "openai/gpt-5.6-sol",
+            "policy": POLICY,
+            "repeats": {"0": 4},
+            "solution_ids": ["alpha", "beta"],
+        },
+    ).json()
+    happy = [cell for cell in data["cells"] if cell["mode"] == "happy"]
+    llm = [cell for cell in data["cells"] if cell["mode"] == "llm"]
+    assert [cell["cell_id"] for cell in happy] == ["d0-happy-s1", "d0-happy-s2"]
+    assert [cell["solution_id"] for cell in happy] == ["alpha", "beta"]
+    assert len(llm) == 4
+
+
 def test_preview_honours_explicit_depths_skipping_levels():
     # Profundidade "máxima" 3, mas ignorando D0 e D2: só D1 e D3 geram linhas.
     body = {

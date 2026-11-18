@@ -1420,6 +1420,24 @@ def _parse_repeats(body: dict[str, Any]) -> dict[int, int]:
     return result
 
 
+def _parse_solution_ids(body: dict[str, Any]) -> list[str] | None:
+    """Selected happy paths.
+
+    Absent means the legacy single solution, repeated with the depth.
+    Present means one replay per id, and those replays finish before the LLM cells.
+    """
+    if "solution_ids" not in body or body.get("solution_ids") is None:
+        return None
+    raw = body.get("solution_ids")
+    if isinstance(raw, str):
+        values = [part.strip() for part in raw.split(",")]
+    elif isinstance(raw, (list, tuple)):
+        values = [str(part).strip() for part in raw]
+    else:
+        values = []
+    return [item for item in values if item]
+
+
 def _parse_modes(body: dict[str, Any]) -> list[str]:
     raw = body.get("modes")
     if isinstance(raw, str):
@@ -1454,7 +1472,9 @@ async def mass_preview(request: Request) -> JSONResponse:
     except ValueError as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
     try:
-        cells = mass_mod.build_cells(depths, modes, models, policy_name, repeats, target)
+        cells = mass_mod.build_cells(
+            depths, modes, models, policy_name, repeats, target, _parse_solution_ids(body)
+        )
     except Exception as exc:  # noqa: BLE001
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
     concurrency = mass_mod._concurrency(body.get("concurrency"))
@@ -1470,6 +1490,7 @@ async def mass_preview(request: Request) -> JSONResponse:
                 "model": cell.model,
                 "policy": cell.policy,
                 "target": cell.target,
+                "solution_id": cell.solution_id,
                 "status": "queued",
                 "preview": True,
             }
@@ -1517,6 +1538,7 @@ async def mass_start(request: Request) -> JSONResponse:
         policy_name=policy_name,
         concurrency=body.get("concurrency"),
         solution_id=body.get("solution_id"),
+        solution_ids=_parse_solution_ids(body),
         max_commands=max_commands,
         cmd_timeout=cmd_timeout,
         poll_every=poll_every,

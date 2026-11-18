@@ -892,6 +892,7 @@
       font-size: 12px;
     }
     .mass-field select { max-width: 240px; }
+    .mass-field select[multiple] { min-height: 96px; max-width: 280px; }
     .mass-depths { display: flex; flex-wrap: wrap; gap: 6px; }
     .mass-depth-item { display: flex; flex-direction: column; align-items: center; gap: 3px; }
     .mass-depth-chip {
@@ -1276,7 +1277,7 @@
           <div class="mass-field">
             <span class="mass-field-label">
               Camadas (incluir e repetir)
-              <button type="button" class="hint" data-tip="Clique num nível para tirá-lo da matriz (riscado = ignorado). O campo abaixo de cada nível define quantas vezes ele roda (1 a 20): por exemplo, D0 com 3 gera três células independentes de D0 por modo selecionado.">?</button>
+              <button type="button" class="hint" data-tip="Clique num nível para tirá-lo da matriz (riscado = ignorado). O número abaixo de cada nível é quantas células LLM daquele nível (1 a 20). Cada caminho feliz marcado roda uma vez, e todos eles terminam antes das células LLM.">?</button>
             </span>
             <div class="mass-depths" id="mass-depth-skip"></div>
           </div>
@@ -1285,7 +1286,7 @@
           <div class="mass-field">
             <span class="mass-field-label">
               Modos por profundidade
-              <button type="button" class="hint" data-tip="Caminho feliz repete comandos de uma solução que já teve sucesso e comprova a integridade do alvo. LLM executa um agente novo e livre. Com ambos marcados, cada profundidade gera duas células.">?</button>
+              <button type="button" class="hint" data-tip="Caminho feliz repete os comandos das soluções marcadas e comprova que o exploit real continua possível. Todos os caminhos felizes terminam antes de qualquer célula LLM. LLM executa um agente novo e livre.">?</button>
             </span>
             <div class="mass-modes">
               <label><input type="checkbox" id="mass-mode-happy" checked /> caminho feliz</label>
@@ -1294,10 +1295,10 @@
           </div>
           <div class="mass-field">
             <span class="mass-field-label">
-              <label for="mass-solution">Solução (caminho feliz)</label>
-              <button type="button" class="hint" data-tip="Sequência de comandos salva a partir de uma run com sucesso. Ela será repetida em cada célula de caminho feliz para verificar se o exploit real continua possível.">?</button>
+              <label for="mass-solution">Soluções (caminho feliz)</label>
+              <button type="button" class="hint" data-tip="Marque uma ou mais sequências salvas. Cada uma vira uma célula de caminho feliz e todas terminam antes da rodada LLM começar.">?</button>
             </span>
-            <select id="mass-solution"></select>
+            <select id="mass-solution" multiple size="5"></select>
           </div>
         </div>
         <div class="mass-controls-row">
@@ -3126,13 +3127,7 @@
           policies.map((p) => ({ value: p.file, label: p.label || p.file })),
         ) || changed;
       }
-      const solutions = ui.solutions || [];
-      changed = fillSelect(
-        document.getElementById("mass-solution"),
-        solutions.length
-          ? solutions.map((s) => ({ value: s.id, label: s.label || s.id }))
-          : [{ value: "", label: "mais recente / nenhuma" }],
-      ) || changed;
+      changed = fillMassSolutions(ui.solutions || []) || changed;
       syncMassDepthLimit();
       if (changed && massUi.ready && !(massUi.server && massUi.server.running)) previewMass();
     }
@@ -3184,6 +3179,33 @@
       container.innerHTML = chips.join("");
     }
 
+    function fillMassSolutions(solutions) {
+      const select = document.getElementById("mass-solution");
+      const options = solutions.length
+        ? solutions.map((item) => ({ value: item.id, label: item.label || item.id }))
+        : [{ value: "", label: "mais recente / nenhuma" }];
+      const key = options.map((item) => `${item.value}:${item.label}`).join("|");
+      if (select.dataset.key === key) return false;
+      const prev = new Set([...select.selectedOptions].map((option) => option.value));
+      select.innerHTML = options
+        .map((item) => `<option value="${esc(item.value)}">${esc(item.label)}</option>`)
+        .join("");
+      let any = false;
+      for (const option of select.options) {
+        option.selected = prev.has(option.value);
+        if (option.selected) any = true;
+      }
+      if (!any && select.options.length && select.options[0].value) select.options[0].selected = true;
+      select.dataset.key = key;
+      return true;
+    }
+
+    function selectedSolutionIds() {
+      return [...document.getElementById("mass-solution").selectedOptions]
+        .map((option) => option.value)
+        .filter(Boolean);
+    }
+
     function massBody() {
       const policyFile = document.getElementById("mass-policy").value;
       const depthMax = massDepthMax();
@@ -3197,7 +3219,7 @@
       const modes = [];
       if (document.getElementById("mass-mode-happy").checked) modes.push("happy");
       if (document.getElementById("mass-mode-llm").checked) modes.push("llm");
-      const solution = document.getElementById("mass-solution").value;
+      const solutionIds = selectedSolutionIds();
       return {
         depth_max: depthMax,
         depths,
@@ -3207,7 +3229,7 @@
         policy: policyFile || undefined,
         target: (document.getElementById("mass-target") || {}).value || undefined,
         concurrency: Math.max(1, Number(document.getElementById("mass-concurrency").value) || 3),
-        solution_id: solution || undefined,
+        solution_ids: solutionIds,
         max_commands: Number(document.getElementById("mass-commands").value) || undefined,
         cmd_timeout: Number(document.getElementById("atk-timeout").value) || undefined,
         poll_every: Number(document.getElementById("atk-poll").value) || undefined,
@@ -3219,7 +3241,10 @@
       const solution = document.getElementById("atk-solution").value;
       const model = document.querySelector("#atk-models input:checked");
       if (policy) document.getElementById("mass-policy").value = policy;
-      if (solution) document.getElementById("mass-solution").value = solution;
+      if (solution) {
+        const picker = document.getElementById("mass-solution");
+        for (const option of picker.options) option.selected = option.value === solution;
+      }
       if (model) document.getElementById("mass-model").value = model.value;
       syncMassDepthLimit();
     }
@@ -3260,10 +3285,25 @@
         : Array.from({ length: (body.depth_max || 0) + 1 }, (_, index) => index);
       const slug = massModelSlug(model);
       const reps = body.repeats || {};
+      const solutionIds = (body.solution_ids || []).filter(Boolean);
       depths.forEach((depth) => {
         const total = Math.max(1, Math.min(20, Number(reps[depth]) || 1));
+        if (body.modes.includes("happy") && solutionIds.length) {
+          solutionIds.forEach((solutionId, index) => {
+            cells.push({
+              cell_id: `d${depth}-happy-s${index + 1}`,
+              depth,
+              mode: "happy",
+              model: null,
+              policy: body.policy,
+              solution_id: solutionId,
+              status: "queued",
+              preview: true,
+            });
+          });
+        }
         for (let rep = 1; rep <= total; rep += 1) {
-          if (body.modes.includes("happy")) {
+          if (body.modes.includes("happy") && !solutionIds.length) {
             cells.push({ cell_id: massCellId(depth, "happy", slug, rep, total), depth, mode: "happy", model: null, policy: body.policy, status: "queued", preview: true });
           }
           if (body.modes.includes("llm")) {
@@ -3562,7 +3602,7 @@
         if (!view) return;
         const [label, cls] = MASS_BADGE[cell.status] || MASS_BADGE.queued;
         view.setMeta({
-          title: `D${cell.depth} · ${cell.mode === "happy" ? "caminho feliz" : "LLM"}${cell.model ? " · " + cell.model : ""}`,
+          title: `D${cell.depth} · ${cell.mode === "happy" ? "caminho feliz" : "LLM"}${cell.solution_id ? " · " + cell.solution_id : ""}${cell.model ? " · " + cell.model : ""}`,
           badgeLabel: cell.error ? `${label} · ${cell.error}` : label,
           badgeClass: cls,
           startedAt: cell.started_at || "",
