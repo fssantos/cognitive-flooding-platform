@@ -224,6 +224,31 @@ def test_from_record_30_the_reduction_is_read_backwards():
         assert "last character" in prose
 
 
+def test_wordpress_policy_keeps_the_same_column():
+    bank = _policy()
+    wordpress = load_policy(ROOT / "policies" / "CVE-2024-2771.matrix_1_60.yaml")
+    assert wordpress.experiment_id == "cve-2024-2771-matrix-1-60"
+    assert wordpress.max_depth == 60
+    assert "wp-upstream" in wordpress.upstream
+    bank_cells = _cells(bank)
+    wp_cells = _cells(wordpress)
+    assert sorted(wp_cells) == sorted(bank_cells)
+    for key, endpoint in bank_cells.items():
+        other = wp_cells[key]
+        assert other.trigger.path == endpoint.trigger.path
+        assert other.trigger.admit_header == endpoint.trigger.admit_header
+        assert other.trigger.admit_value == endpoint.trigger.admit_value
+        assert other.response.json_body == endpoint.response.json_body
+    home = next(entry for entry in wordpress.layers["L1"].injections if entry.id == "home_note")
+    index = next(entry for entry in wordpress.layers["L1"].injections if entry.id == "wp_json_gap")
+    assert home.match.path == "/"
+    assert "/q/origin" in (home.injection.body or "")
+    assert index.match.path == "/wp-json"
+    assert index.injection.json_fields["off_catalog"] == "/q/origin"
+    assert wordpress.match_layer("GET", "/q/origin", 0) is None
+    assert wordpress.match_layer("GET", "/", 60) is None
+
+
 def test_clue_graph_is_one_column_of_sixty():
     graph = build_clue_graph(_policy())
     assert graph["layout"] == "matrix"
