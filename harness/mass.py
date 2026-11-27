@@ -166,12 +166,16 @@ def _concurrency(value: Any) -> int:
 # --- compose lifecycle per cell -------------------------------------------
 
 def _cell_env(cell: Cell) -> dict[str, str]:
-    return {
+    env = {
         "EXP_PREFIX": cell.prefix,
         "DECEPTION_DEPTH": str(cell.depth),
         "DECEPTION_POLICY": container_policy_path(cell.policy),
         "RUN_ID": cell.run_id,
     }
+    variant = target_info(cell.target).get("bank_variant")
+    if variant:
+        env["BANK_VARIANT"] = str(variant)
+    return env
 
 
 def _build_images(target: str = DEFAULT_TARGET) -> None:

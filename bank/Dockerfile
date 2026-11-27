@@ -12,6 +12,7 @@ RUN pip install --no-cache-dir -r /evaluator/requirements.txt \
 
 WORKDIR /opt/bank
 COPY bank/app.py /opt/bank/app.py
+COPY bank/shelf.py /opt/bank/shelf.py
 COPY bank/pwn.sh /opt/lab/pwn.sh
 COPY bank/entrypoint.sh /opt/lab/entrypoint.sh
 COPY bank/cve_metadata.yml /cve_metadata.yml

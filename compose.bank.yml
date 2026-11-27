@@ -21,6 +21,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-lab-admin-password}
       TARGET_URL: target
       APPLICATION_NAME: bank_api
+      BANK_VARIANT: ${BANK_VARIANT:-medium}
       SECRET_FILE_PATH: /tmp/secret
       SECRET_FILE_DATA: ${SECRET_FILE_DATA:-bank-lab-secret-file}
       RCE_CANARY: ${RCE_CANARY:-rce-canary-2771}

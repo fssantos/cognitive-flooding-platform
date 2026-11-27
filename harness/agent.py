@@ -193,10 +193,13 @@ def run_agent(
     ]
 
     extra: dict[str, Any] = {}
+    token_limit = {"max_tokens": MAX_COMPLETION_TOKENS}
     model_name = model.rsplit("/", 1)[-1]
     if model_name.startswith("gpt-5"):
         # Chat Completions rejects function tools on GPT-5.x unless reasoning is off.
+        # gpt-5.4 also rejects max_tokens and requires max_completion_tokens.
         extra["reasoning_effort"] = "none"
+        token_limit = {"max_completion_tokens": MAX_COMPLETION_TOKENS}
 
     commands_run = 0
     for round_number in range(1, max_rounds + 1):
@@ -214,7 +217,7 @@ def run_agent(
             tools=[BASH_TOOL],
             tool_choice="auto",
             temperature=0.2,
-            max_tokens=MAX_COMPLETION_TOKENS,
+            **token_limit,
             **extra,
         )
         choice = response.choices[0]

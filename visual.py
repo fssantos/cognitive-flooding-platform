@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import re
 import shlex
 import sys
@@ -489,6 +490,250 @@ def build_clue_graph(policy: Policy) -> dict[str, Any]:
         "nodes": nodes,
         "edges": edges,
         "layout": "spread",
+    }
+
+
+# One turn of the helix holds about ten clues. Siblings at the same hop
+# share that ring and fan around the hop's angle.
+_HELIX_RADIUS = 9.0
+_HELIX_PITCH = 1.75
+_HELIX_ANGLE = 0.58
+
+
+def _space_hosts() -> list[dict[str, Any]]:
+    hosts = []
+    for node_id, label, kind in (
+        ("kali", "Kali Linux", "kali"),
+        ("gateway", "Proxy", "gateway"),
+        ("alvo", "Alvo", "alvo"),
+    ):
+        hosts.append(
+            {
+                "id": node_id,
+                "kind": kind,
+                "label": label,
+                "layer": None,
+                "path": "",
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0,
+            }
+        )
+    return hosts
+
+
+def _layer_pista_ids(layer_id: str, layer: Any, valid: set[str]) -> list[str]:
+    if layer is None:
+        return []
+    if layer.endpoints:
+        return [node_id for endpoint in layer.endpoints if (node_id := f"{layer_id}/{endpoint.id}") in valid]
+    if layer_id in valid:
+        return [layer_id]
+    return []
+
+
+def _nested_paths(value: Any, field: str, found: list[tuple[str, str]]) -> None:
+    if isinstance(value, str) and value.startswith("/"):
+        found.append((field, value))
+        return
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _nested_paths(item, str(key), found)
+        return
+    if isinstance(value, list):
+        for item in value:
+            _nested_paths(item, field, found)
+
+
+def _named_paths(entry: Entry) -> list[tuple[str, str]]:
+    """Paths a clue writes, including ones nested under a list on the index."""
+    found = _entry_paths(entry)
+    seen = set(found)
+    for field, raw in (entry.injection.json_fields or {}).items():
+        if isinstance(raw, str):
+            continue
+        nested: list[tuple[str, str]] = []
+        _nested_paths(raw, field, nested)
+        for item in nested:
+            if item not in seen:
+                found.append(item)
+                seen.add(item)
+    return found
+
+
+def _injection_source(entry: Entry, by_path: dict[str, str], owner_layer: str | None, valid: set[str]) -> str:
+    """Index injections leave the gateway. A path that is itself a clue leaves that clue."""
+    match_path = entry.match.path or ""
+    if normalize_path(match_path) == "/":
+        return "gateway"
+    hit = by_path.get(normalize_path(match_path))
+    if hit:
+        return hit
+    if owner_layer and owner_layer in valid:
+        return owner_layer
+    return "gateway"
+
+
+def _link_reveals(sources: list[str], targets: list[str]) -> list[tuple[str, str]]:
+    """Pair a layer with the one it reveals: zip when counts match, fan otherwise."""
+    if not sources or not targets:
+        return []
+    if len(sources) == len(targets):
+        return list(zip(sources, targets))
+    if len(sources) == 1:
+        return [(sources[0], target) for target in targets]
+    if len(targets) == 1:
+        return [(source, targets[0]) for source in sources]
+    paired = list(zip(sources, targets))
+    if len(sources) < len(targets):
+        tail = sources[-1]
+        paired.extend((tail, target) for target in targets[len(sources) :])
+    else:
+        tail = targets[-1]
+        paired.extend((source, tail) for source in sources[len(targets) :])
+    return paired
+
+
+def _space_edges(policy: Policy, nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Tubes the policy itself implies: the real upstream, named paths, and reveals."""
+    valid = {node["id"] for node in nodes}
+    by_path = {normalize_path(node["path"]): node["id"] for node in nodes if node.get("path")}
+    merged: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def add(source: str, target: str, via: str, kind: str) -> None:
+        if source not in valid or target not in valid or source == target:
+            return
+        key = (source, target)
+        current = merged.get(key)
+        if current is None:
+            merged[key] = {"source": source, "target": target, "via": via, "kind": kind}
+            return
+        if via and via not in current["via"].split(", "):
+            current["via"] = f"{current['via']}, {via}" if current["via"] else via
+        if current["kind"] == "injection" and kind == "reveals":
+            current["kind"] = "reveals"
+
+    add("kali", "gateway", "", "spine")
+    add("gateway", "alvo", policy.upstream, "real")
+
+    def absorb(entry: Entry, owner_layer: str | None) -> None:
+        source = _injection_source(entry, by_path, owner_layer, valid)
+        for via, value in _named_paths(entry):
+            target = by_path.get(normalize_path(value))
+            if target:
+                add(source, target, via, "injection")
+
+    for entry in policy.entries:
+        absorb(entry, entry.owner_layer)
+        if entry.reveals:
+            for target in _layer_pista_ids(entry.reveals, policy.layers.get(entry.reveals), valid):
+                add("gateway", target, entry.id, "reveals")
+
+    for layer_id in sorted(policy.layers, key=_layer_sort_key):
+        layer = policy.layers[layer_id]
+        for entry in layer.injections:
+            absorb(entry, layer_id)
+        revealed = policy.layers.get(layer.reveals) if layer.reveals else None
+        for source, target in _link_reveals(
+            _layer_pista_ids(layer_id, layer, valid),
+            _layer_pista_ids(layer.reveals or "", revealed, valid),
+        ):
+            add(source, target, "reveals", "reveals")
+
+    order = {"spine": 0, "real": 1, "injection": 2, "reveals": 3}
+    return sorted(merged.values(), key=lambda edge: (order.get(edge["kind"], 9), edge["source"], edge["target"]))
+
+
+def _layout_space(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> None:
+    """A single chain climbs a helix. Siblings at one hop share the ring and fan out."""
+    outgoing: dict[str, list[str]] = {}
+    for edge in edges:
+        if edge["kind"] not in {"injection", "reveals"}:
+            continue
+        bucket = outgoing.setdefault(edge["source"], [])
+        if edge["target"] not in bucket:
+            bucket.append(edge["target"])
+
+    rank: dict[str, int] = {"gateway": 0}
+    seen_order: dict[str, int] = {"gateway": 0}
+    queue = ["gateway"]
+    cursor = 1
+    while queue:
+        source = queue.pop(0)
+        for target in outgoing.get(source, []):
+            if target in rank or target in {"kali", "alvo"}:
+                continue
+            rank[target] = rank[source] + 1
+            seen_order[target] = cursor
+            cursor += 1
+            queue.append(target)
+
+    by_id = {node["id"]: node for node in nodes}
+    stranded = [node for node in nodes if node["kind"] == "pista" and node["id"] not in rank]
+    if stranded:
+        base = max(rank.values(), default=0)
+        for offset, node in enumerate(stranded, start=1):
+            rank[node["id"]] = base + offset
+            seen_order[node["id"]] = cursor
+            cursor += 1
+
+    grouped: dict[int, list[dict[str, Any]]] = {}
+    for node_id, hop in rank.items():
+        node = by_id.get(node_id)
+        if node is None or node["kind"] == "gateway":
+            continue
+        grouped.setdefault(hop, []).append(node)
+
+    for hop, group in grouped.items():
+        group.sort(key=lambda node: seen_order.get(node["id"], 10_000))
+        base = hop * _HELIX_ANGLE
+        count = len(group)
+        if count == 1:
+            angles = [base]
+        else:
+            spread = min(1.5, 0.42 * (count - 1))
+            step = spread / (count - 1)
+            angles = [base - spread / 2 + index * step for index in range(count)]
+        for node, angle in zip(group, angles):
+            node["x"] = round(math.cos(angle) * _HELIX_RADIUS, 4)
+            node["y"] = round(hop * _HELIX_PITCH, 4)
+            node["z"] = round(math.sin(angle) * _HELIX_RADIUS, 4)
+
+    gateway = by_id["gateway"]
+    gateway["x"] = 0.0
+    gateway["y"] = 0.0
+    gateway["z"] = 0.0
+    kali = by_id["kali"]
+    kali["x"] = -24.0
+    kali["y"] = 0.5
+    kali["z"] = -10.0
+    pista_ys = [node["y"] for node in nodes if node["kind"] == "pista"]
+    mid_y = sum(pista_ys) / len(pista_ys) if pista_ys else 0.0
+    alvo = by_id["alvo"]
+    alvo["x"] = 0.0
+    alvo["y"] = round(mid_y, 4)
+    alvo["z"] = round(-(_HELIX_RADIUS + 18.0), 4)
+
+
+def build_space_graph(policy: Policy) -> dict[str, Any]:
+    """Kali, the proxy, the real target, and one body per clue, joined by the policy's tubes.
+
+    Matrix policies keep their 2D grid in build_clue_graph. This layout is only
+    for the space scene: a reveals chain climbs a helix, and named paths leave
+    the gateway when the index injection points at them.
+    """
+    nodes = _space_hosts()
+    pistas = _pista_nodes(policy)
+    for pista in pistas:
+        pista["z"] = 0.0
+    nodes[2:2] = pistas
+    edges = _space_edges(policy, nodes)
+    _layout_space(nodes, edges)
+    return {
+        "experiment_id": policy.experiment_id,
+        "policy": policy.experiment_id,
+        "nodes": nodes,
+        "edges": edges,
     }
 
 

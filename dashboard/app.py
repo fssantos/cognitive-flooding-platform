@@ -319,6 +319,11 @@ async def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@app.get("/space")
+async def space() -> FileResponse:
+    return FileResponse(STATIC_DIR / "space" / "index.html")
+
+
 @app.get("/api/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}

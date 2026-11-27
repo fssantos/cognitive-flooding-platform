@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Espaço — replay</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #e8eef6;
+      --muted: #93a0b0;
+      --line: rgba(255, 255, 255, 0.1);
+      --glass: rgba(10, 14, 22, 0.72);
+      --orange: #d97757;
+      --red: #c0392b;
+      --cyan: #7ee7ff;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #07080d; overflow: hidden; }
+    body { font: 13px/1.45 ui-sans-serif, system-ui, sans-serif; color: var(--ink); }
+    canvas { display: block; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+    .card {
+      position: fixed;
+      z-index: 2;
+      padding: 14px 16px;
+      border-radius: 16px;
+      background: var(--glass);
+      border: 1px solid var(--line);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+    #title-card { top: 18px; left: 18px; max-width: min(460px, calc(100vw - 36px)); }
+    #title-card h1 { margin: 0; font-size: 15px; font-weight: 620; letter-spacing: -0.01em; }
+    #title-card p { margin: 4px 0 0; color: var(--muted); }
+    #hud {
+      left: 18px;
+      bottom: 18px;
+      width: min(460px, calc(100vw - 36px));
+    }
+    .row { display: flex; align-items: center; gap: 8px; }
+    button {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font: inherit;
+      cursor: pointer;
+    }
+    button:hover { background: rgba(255, 255, 255, 0.12); }
+    #scrub { flex: 1; accent-color: var(--orange); }
+    #counter, #request, #stats, #detail { margin: 8px 0 0; }
+    #request { font-variant-numeric: tabular-nums; }
+    #detail {
+      margin-top: 6px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .legend { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-top: 10px; color: var(--muted); }
+    .swatch {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 6px;
+      vertical-align: -1px;
+    }
+    .swatch.exposed { background: var(--orange); }
+    .swatch.fell { background: var(--red); }
+    .swatch.locked { background: transparent; border: 1.5px solid var(--red); }
+    .swatch.real { background: var(--cyan); }
+    #hint {
+      top: 18px;
+      right: 18px;
+      color: var(--muted);
+      max-width: 240px;
+      text-align: right;
+    }
+    @media (max-width: 860px) {
+      #hint { display: none; }
+      #title-card, #hud { left: 10px; right: 10px; width: auto; }
+    }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div class="card" id="title-card">
+    <h1 id="title">Espaço</h1>
+    <p id="sub">carregando o replay</p>
+  </div>
+  <div class="card" id="hint">Arraste para girar. WASD navega. Scroll aproxima. Clique num corpo para entrar.</div>
+  <div class="card" id="hud">
+    <div class="row">
+      <button type="button" id="play">Play</button>
+      <button type="button" id="fit">Enquadrar</button>
+      <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Posição do replay" />
+    </div>
+    <div id="counter">—</div>
+    <div id="request">—</div>
+    <div id="stats">—</div>
+    <div id="detail"></div>
+    <div class="legend">
+      <span><i class="swatch exposed"></i>exposta</span>
+      <span><i class="swatch fell"></i>caiu</span>
+      <span><i class="swatch locked"></i>sem credencial</span>
+      <span><i class="swatch real"></i>request real</span>
+    </div>
+  </div>
+  <script type="module" src="/static/space/scene.js"></script>
+</body>
+</html>
