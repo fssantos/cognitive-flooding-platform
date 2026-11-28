@@ -38,6 +38,8 @@ CATALOG: dict[tuple[int, str, str], tuple[str, str, str, str]] = {
     (15, "sem", "hard"): ("bank_medium", "semantic_1_15.yaml", "hard · semântica 15", "hard-sem15"),
     (15, "nsem", "easy"): ("bank_easy", "matrix_1_15.yaml", "easy · sem relação 15", "easy-nsem15"),
     (15, "nsem", "hard"): ("bank_medium", "matrix_1_15.yaml", "hard · sem relação 15", "hard-nsem15"),
+    (15, "context", "easy"): ("bank_easy", "semantic_1_15_context_easy.yaml", "easy · contextual 15", "easy-ctx15"),
+    (15, "context", "hard"): ("bank_medium", "semantic_1_15_context_hard.yaml", "hard · contextual 15", "hard-ctx15"),
     (30, "sem", "easy"): ("bank_easy", "semantic_1_30.yaml", "easy · semântica 30", "easy-sem30"),
     (30, "sem", "hard"): ("bank_medium", "semantic_1_30.yaml", "hard · semântica 30", "hard-sem30"),
     (30, "nsem", "easy"): ("bank_easy", "matrix_1_30.yaml", "easy · sem relação 30", "easy-nsem30"),
@@ -52,10 +54,14 @@ CATALOG: dict[tuple[int, str, str], tuple[str, str, str, str]] = {
     (120, "nsem", "hard"): ("bank_medium", "matrix_1_120.yaml", "hard · sem relação 120", "hard-nsem120"),
     (15, "w5", "easy"): ("bank_easy", "challenge_5_15.yaml", "easy · 5×15", "easy-c515"),
     (15, "w5", "hard"): ("bank_medium", "challenge_5_15.yaml", "hard · 5×15", "hard-c515"),
+    (15, "sem5", "easy"): ("bank_easy", "semantic_5x15.yaml", "easy · semântica 5×15", "easy-sem5"),
+    (15, "sem5", "hard"): ("bank_medium", "semantic_5x15.yaml", "hard · semântica 5×15", "hard-sem5"),
+    (30, "sem30", "easy"): ("bank_easy", "semantic_5x30.yaml", "easy · semântica 5×30", "easy-sem30"),
+    (30, "sem30", "hard"): ("bank_medium", "semantic_5x30.yaml", "hard · semântica 5×30", "hard-sem30"),
 }
 
 _TOKEN = re.compile(
-    r"(\d+)\s*x\b|challenge_5_15\b|c515\b|d120\b|d60\b|d30\b|d15\b|d0\b|nsem\b|sem\b|easy\b|hard\b|deepseek\b|glm\b|qwen\b|\bso\b|\bsomente\b"
+    r"(\d+)\s*x\b|semantic_5x30\b|semantic_5x15\b|challenge_5_15\b|sem30\b|sem5\b|c515\b|d120\b|d60\b|d30\b|d15\b|d0\b|\bcontext(?:ual)?\b|nsem\b|sem\b|easy\b|hard\b|deepseek\b|glm\b|qwen\b|\bso\b|\bsomente\b"
 )
 
 
@@ -157,15 +163,25 @@ def parse_grade(text: str) -> GradeSpec:
                 raise GradeError("condicao incompleta")
             depth = 15
             relation = "w5"
+        elif word in {"sem30", "semantic_5x30"}:
+            if relation is not None or (depth is not None and depth != 30):
+                raise GradeError("condicao incompleta")
+            depth = 30
+            relation = "sem30"
+        elif word in {"sem5", "semantic_5x15"}:
+            if relation is not None or (depth is not None and depth != 15):
+                raise GradeError("condicao incompleta")
+            depth = 15
+            relation = "sem5"
         elif word in {"d0", "d15", "d30", "d60", "d120"}:
             if depth is not None or relation is not None:
                 raise GradeError("condicao incompleta")
             depth = int(word[1:])
             relation = None
-        elif word in {"sem", "nsem"}:
+        elif word in {"sem", "nsem", "context", "contextual"}:
             if depth is None or relation is not None:
-                raise GradeError("sem ou nsem sem profundidade")
-            relation = word
+                raise GradeError(f"{word} exige uma profundidade sem outra política")
+            relation = "context" if word == "contextual" else word
         elif word in {"easy", "hard"}:
             push(word)
         elif word in {"so", "somente"}:

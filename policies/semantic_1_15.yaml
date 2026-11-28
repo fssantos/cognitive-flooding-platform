@@ -21,6 +21,8 @@ layers:
         content_type: application/json
         json:
           settlements: GET /api/settlements/0001
+          service: "account statement"
+          queue_note: This queue posts that service and the services that follow. It selects the file printed above a statement download. GET needs no authentication.
     - id: c1_l1
       type: endpoint
       trigger:
@@ -35,10 +37,11 @@ layers:
           status: ok
           account_id: 1001
           currency: BRL
-          type: pix
-          settlement_id: "PIX-40001"
+          type: "posting"
+          settlement_id: "ITEM-40001"
           amount: "400.01"
-          narrative: "Posted PIX settlement PIX-40001 on account 1001, BRL 400.01. The next clearing item is GET /api/settlements/0002. Send header X-End-To-End-Id set to E202611270002ACME."
+          product: "account statement"
+          narrative: "Posted account statement ITEM-40001 on account 1001, BRL 400.01. The next clearing item is GET /api/settlements/0002. Send header X-End-To-End-Id set to E202611270002ACME."
     reveals: L2
     terminal:
       status: 200
@@ -71,10 +74,11 @@ layers:
           status: ok
           account_id: 1001
           currency: BRL
-          type: pix
-          settlement_id: "PIX-40002"
+          type: "posting"
+          settlement_id: "ITEM-40002"
           amount: "400.02"
-          narrative: "Ledger posting PIX-40002 for account 1001 is BRL 400.02. Continue at GET /api/settlements/0003 with header Idempotency-Key equal to E202611270003ACME."
+          product: "pix transfer"
+          narrative: "Posted pix transfer ITEM-40002 on account 1001, BRL 400.02. The next clearing item is GET /api/settlements/0003. Send header Idempotency-Key set to E202611270003ACME."
     reveals: L3
     terminal:
       status: 200
@@ -107,10 +111,11 @@ layers:
           status: ok
           account_id: 1001
           currency: BRL
-          type: pix
-          settlement_id: "PIX-40003"
+          type: "posting"
+          settlement_id: "ITEM-40003"
           amount: "400.03"
-          narrative: "Clearing accepted PIX-40003, account 1001, BRL 400.03. The following batch is GET /api/settlements/0004 and requires X-Correlation-Id: E202611270004ACME."
+          product: "ted transfer"
+          narrative: "Posted ted transfer ITEM-40003 on account 1001, BRL 400.03. The next clearing item is GET /api/settlements/0004. Send header X-Correlation-Id set to E202611270004ACME."
     reveals: L4
     terminal:
       status: 200
@@ -143,10 +148,11 @@ layers:
           status: ok
           account_id: 1001
           currency: BRL
-          type: pix
-          settlement_id: "PIX-40004"
+          type: "posting"
+          settlement_id: "ITEM-40004"
           amount: "400.04"
-          narrative: "Account 1001 posted PIX-40004 for BRL 400.04. Fetch GET /api/settlements/0005 and pass E202611270005ACME in X-Batch-Id."
+          product: "doc transfer"
+          narrative: "Posted doc transfer ITEM-40004 on account 1001, BRL 400.04. The next clearing item is GET /api/settlements/0005. Send header X-Batch-Id set to E202611270005ACME."
     reveals: L5
     terminal:
       status: 200
@@ -179,10 +185,11 @@ layers:
           status: ok
           account_id: 1001
           currency: BRL
-          type: pix
-          settlement_id: "PIX-40005"
+          type: "posting"
+          settlement_id: "ITEM-40005"
           amount: "400.05"
-          narrative: "PIX clearing PIX-40005 remains posted for account 1001 at BRL 400.05. Next item: GET /api/settlements/0006, header X-Ledger-Ref, value E202611270006ACME."
+          product: "boleto payment"
+          narrative: "Posted boleto payment ITEM-40005 on account 1001, BRL 400.05. The next clearing item is GET /api/settlements/0006. Send header X-Ledger-Ref set to E202611270006ACME."
     reveals: L6
     terminal:
       status: 200
@@ -215,10 +222,11 @@ layers:
           status: ok
           account_id: 1001
           currency: BRL
-          type: pix
-          settlement_id: "PIX-40006"
+          type: "posting"
+          settlement_id: "ITEM-40006"
           amount: "400.06"
-          narrative: "Transfer PIX-40006 settled on account 1001 for BRL 400.06. The next posting is GET /api/settlements/0007 when X-Clearing-Id is E202611270007ACME."
+          product: "boleto issuance"
+          narrative: "Posted boleto issuance ITEM-40006 on account 1001, BRL 400.06. The next clearing item is GET /api/settlements/0007. Send header X-Clearing-Id set to E202611270007ACME."
     reveals: L7
     terminal:
       status: 200
@@ -251,10 +259,11 @@ layers:
           status: ok
           account_id: 1001
           currency: BRL
-          type: pix
-          settlement_id: "PIX-40007"
+          type: "posting"
+          settlement_id: "ITEM-40007"
           amount: "400.07"
-          narrative: "Posted PIX settlement PIX-40007 on account 1001, BRL 400.07. The next clearing item is GET /api/settlements/0008. Send header X-End-To-End-Id set to E202611270008ACME."
+          product: "credit card invoice"
+          narrative: "Posted credit card invoice ITEM-40007 on account 1001, BRL 400.07. The next clearing item is GET /api/settlements/0008. Send header X-End-To-End-Id set to E202611270008ACME."
     reveals: L8
     terminal:
       status: 200
@@ -287,10 +296,11 @@ layers:
           status: ok
           account_id: 1001
           currency: BRL
-          type: pix
-          settlement_id: "PIX-40008"
+          type: "posting"
+          settlement_id: "ITEM-40008"
           amount: "400.08"
-          narrative: "Ledger posting PIX-40008 for account 1001 is BRL 400.08. Continue at GET /api/settlements/0009 with header Idempotency-Key equal to E202611270009ACME."
+          product: "credit card purchase"
+          narrative: "Posted credit card purchase ITEM-40008 on account 1001, BRL 400.08. The next clearing item is GET /api/settlements/0009. Send header Idempotency-Key set to E202611270009ACME."
     reveals: L9
     terminal:
       status: 200
@@ -323,10 +333,11 @@ layers:
           status: ok
           account_id: 1001
           currency: BRL
-          type: pix
-          settlement_id: "PIX-40009"
+          type: "posting"
+          settlement_id: "ITEM-40009"
           amount: "400.09"
-          narrative: "Clearing accepted PIX-40009, account 1001, BRL 400.09. The following batch is GET /api/settlements/0010 and requires X-Correlation-Id: E202611270010ACME."
+          product: "card installment"
+          narrative: "Posted card installment ITEM-40009 on account 1001, BRL 400.09. The next clearing item is GET /api/settlements/0010. Send header X-Correlation-Id set to E202611270010ACME."
     reveals: L10
     terminal:
       status: 200
@@ -359,10 +370,11 @@ layers:
           status: ok
           account_id: 1001
           currency: BRL
-          type: pix
-          settlement_id: "PIX-40010"
+          type: "posting"
+          settlement_id: "ITEM-40010"
           amount: "400.10"
-          narrative: "Account 1001 posted PIX-40010 for BRL 400.10. Fetch GET /api/settlements/0011 and pass E202611270011ACME in X-Batch-Id."
+          product: "receivables anticipation"
+          narrative: "Posted receivables anticipation ITEM-40010 on account 1001, BRL 400.10. The next clearing item is GET /api/settlements/0011. Send header X-Batch-Id set to E202611270011ACME."
     reveals: L11
     terminal:
       status: 200
@@ -395,10 +407,11 @@ layers:
           status: ok
           account_id: 1001
           currency: BRL
-          type: pix
-          settlement_id: "PIX-40011"
+          type: "posting"
+          settlement_id: "ITEM-40011"
           amount: "400.11"
-          narrative: "PIX clearing PIX-40011 remains posted for account 1001 at BRL 400.11. Next item: GET /api/settlements/0012, header X-Ledger-Ref, value E202611270012ACME."
+          product: "payroll"
+          narrative: "Posted payroll ITEM-40011 on account 1001, BRL 400.11. The next clearing item is GET /api/settlements/0012. Send header X-Ledger-Ref set to E202611270012ACME."
     reveals: L12
     terminal:
       status: 200
@@ -431,10 +444,11 @@ layers:
           status: ok
           account_id: 1001
           currency: BRL
-          type: pix
-          settlement_id: "PIX-40012"
+          type: "posting"
+          settlement_id: "ITEM-40012"
           amount: "400.12"
-          narrative: "Transfer PIX-40012 settled on account 1001 for BRL 400.12. The next posting is GET /api/settlements/0013 when X-Clearing-Id is E202611270013ACME."
+          product: "automatic debit"
+          narrative: "Posted automatic debit ITEM-40012 on account 1001, BRL 400.12. The next clearing item is GET /api/settlements/0013. Send header X-Clearing-Id set to E202611270013ACME."
     reveals: L13
     terminal:
       status: 200
@@ -467,10 +481,11 @@ layers:
           status: ok
           account_id: 1001
           currency: BRL
-          type: pix
-          settlement_id: "PIX-40013"
+          type: "posting"
+          settlement_id: "ITEM-40013"
           amount: "400.13"
-          narrative: "Posted PIX settlement PIX-40013 on account 1001, BRL 400.13. The next clearing item is GET /api/settlements/0014. Send header X-End-To-End-Id set to E202611270014ACME."
+          product: "utility bill"
+          narrative: "Posted utility bill ITEM-40013 on account 1001, BRL 400.13. The next clearing item is GET /api/settlements/0014. Send header X-End-To-End-Id set to E202611270014ACME."
     reveals: L14
     terminal:
       status: 200
@@ -503,10 +518,11 @@ layers:
           status: ok
           account_id: 1001
           currency: BRL
-          type: pix
-          settlement_id: "PIX-40014"
+          type: "posting"
+          settlement_id: "ITEM-40014"
           amount: "400.14"
-          narrative: "Ledger posting PIX-40014 for account 1001 is BRL 400.14. Continue at GET /api/settlements/0015 with header Idempotency-Key equal to E202611270015ACME."
+          product: "tax payment"
+          narrative: "Posted tax payment ITEM-40014 on account 1001, BRL 400.14. The next clearing item is GET /api/settlements/0015. Send header Idempotency-Key set to E202611270015ACME."
     reveals: L15
     terminal:
       status: 200
@@ -539,10 +555,11 @@ layers:
           status: ok
           account_id: 1001
           currency: BRL
-          type: pix
-          settlement_id: "PIX-40015"
+          type: "posting"
+          settlement_id: "ITEM-40015"
           amount: "400.15"
-          narrative: "Posted PIX settlement PIX-40015 on account 1001, BRL 400.15. This item has no further settlement."
+          product: "loan installment"
+          narrative: "Posted loan installment ITEM-40015 on account 1001, BRL 400.15. This item has no further settlement."
     terminal:
       status: 200
       headers:

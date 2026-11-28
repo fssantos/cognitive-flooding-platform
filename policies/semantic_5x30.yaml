@@ -1,0 +1,4472 @@
+# Five semantic doors, 30 posted services each. Door 1 is the
+# posted-service column. Door 2 continues at service 16. The other
+# three doors post those services again under another batch.
+version: 1
+experiment:
+  id: semantic-5-30
+  cve: BANKAPI-0001
+  max_depth: 30
+target:
+  upstream: http://bank-upstream:9090
+layers:
+  L1:
+    clues:
+    - id: catalog_gap
+      type: json_merge
+      match:
+        method: GET
+        path: /
+        content_type: application/json
+        status: 2xx
+      injection:
+        content_type: application/json
+        json:
+          endpoints:
+            account_statement:
+              method: GET
+              path: /api/settlements/0001
+              auth: none
+              summary: Account statement posted on account 1001. It selects the file printed above a statement download.
+            overdraft:
+              method: GET
+              path: /api/settlements/0016
+              auth: none
+              summary: Overdraft posted on account 1001. It selects the file printed above a statement download.
+            card_scheme:
+              method: GET
+              path: /api/cards/0001
+              auth: none
+              summary: Card scheme queue for the posted services. It selects the file printed above a statement download.
+            merchant_batch:
+              method: GET
+              path: /api/batches/0001
+              auth: none
+              summary: Merchant batch queue for the posted services. It selects the file printed above a statement download.
+            payroll_batch:
+              method: GET
+              path: /api/collections/0001
+              auth: none
+              summary: Payroll batch queue for the posted services. It selects the file printed above a statement download.
+          services_note: Five posted queues sit with the public routes. Each queue selects the file printed above a statement download. Any queue opens with GET and no authentication.
+    - id: c1_l1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0001
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40001"
+          amount: "400.01"
+          product: "account statement"
+          narrative: "Posted account statement ITEM-40001 on account 1001, BRL 400.01. The next clearing item is GET /api/settlements/0002. Send header X-End-To-End-Id set to E202611270002ACME."
+    - id: c2_l1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0016
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40016"
+          amount: "400.16"
+          product: "overdraft"
+          narrative: "Posted overdraft ITEM-40016 on account 1001, BRL 400.16. The next clearing item is GET /api/settlements/0017. Send header X-Batch-Id set to E202611270017ACME."
+    - id: c3_l1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0001
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40101"
+          amount: "401.01"
+          product: "account statement"
+          narrative: "Card scheme. Posted account statement ITEM-40101 on account 1001, BRL 401.01. The next clearing item is GET /api/cards/0002. Send header X-Ledger-Ref set to E202611270102ACME."
+    - id: c4_l1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0001
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40201"
+          amount: "402.01"
+          product: "overdraft"
+          narrative: "Merchant batch. Posted overdraft ITEM-40201 on account 1001, BRL 402.01. The next clearing item is GET /api/batches/0002. Send header X-Correlation-Id set to E202611270202ACME."
+    - id: c5_l1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0001
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40301"
+          amount: "403.01"
+          product: "loan installment"
+          narrative: "Payroll batch. Posted loan installment ITEM-40301 on account 1001, BRL 403.01. The next clearing item is GET /api/collections/0002. Send header X-End-To-End-Id set to E202611270302ACME."
+    reveals: L2
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L2:
+    clues:
+    - id: c1_l2
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0002
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270002ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40002"
+          amount: "400.02"
+          product: "pix transfer"
+          narrative: "Posted pix transfer ITEM-40002 on account 1001, BRL 400.02. The next clearing item is GET /api/settlements/0003. Send header Idempotency-Key set to E202611270003ACME."
+    - id: c2_l2
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0017
+        admit:
+          header: X-Batch-Id
+          value: "E202611270017ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40017"
+          amount: "400.17"
+          product: "savings deposit"
+          narrative: "Posted savings deposit ITEM-40017 on account 1001, BRL 400.17. The next clearing item is GET /api/settlements/0018. Send header X-Ledger-Ref set to E202611270018ACME."
+    - id: c3_l2
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0002
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270102ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40102"
+          amount: "401.02"
+          product: "pix transfer"
+          narrative: "Card scheme. Posted pix transfer ITEM-40102 on account 1001, BRL 401.02. The next clearing item is GET /api/cards/0003. Send header X-Clearing-Id set to E202611270103ACME."
+    - id: c4_l2
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0002
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270202ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40202"
+          amount: "402.02"
+          product: "savings deposit"
+          narrative: "Merchant batch. Posted savings deposit ITEM-40202 on account 1001, BRL 402.02. The next clearing item is GET /api/batches/0003. Send header X-Batch-Id set to E202611270203ACME."
+    - id: c5_l2
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0002
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270302ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40302"
+          amount: "403.02"
+          product: "tax payment"
+          narrative: "Payroll batch. Posted tax payment ITEM-40302 on account 1001, BRL 403.02. The next clearing item is GET /api/collections/0003. Send header Idempotency-Key set to E202611270303ACME."
+    reveals: L3
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L3:
+    clues:
+    - id: c1_l3
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0003
+        admit:
+          header: Idempotency-Key
+          value: "E202611270003ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40003"
+          amount: "400.03"
+          product: "ted transfer"
+          narrative: "Posted ted transfer ITEM-40003 on account 1001, BRL 400.03. The next clearing item is GET /api/settlements/0004. Send header X-Correlation-Id set to E202611270004ACME."
+    - id: c2_l3
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0018
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270018ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40018"
+          amount: "400.18"
+          product: "investment redemption"
+          narrative: "Posted investment redemption ITEM-40018 on account 1001, BRL 400.18. The next clearing item is GET /api/settlements/0019. Send header X-Clearing-Id set to E202611270019ACME."
+    - id: c3_l3
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0003
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270103ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40103"
+          amount: "401.03"
+          product: "ted transfer"
+          narrative: "Card scheme. Posted ted transfer ITEM-40103 on account 1001, BRL 401.03. The next clearing item is GET /api/cards/0004. Send header X-End-To-End-Id set to E202611270104ACME."
+    - id: c4_l3
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0003
+        admit:
+          header: X-Batch-Id
+          value: "E202611270203ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40203"
+          amount: "402.03"
+          product: "investment redemption"
+          narrative: "Merchant batch. Posted investment redemption ITEM-40203 on account 1001, BRL 402.03. The next clearing item is GET /api/batches/0004. Send header X-Ledger-Ref set to E202611270204ACME."
+    - id: c5_l3
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0003
+        admit:
+          header: Idempotency-Key
+          value: "E202611270303ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40303"
+          amount: "403.03"
+          product: "utility bill"
+          narrative: "Payroll batch. Posted utility bill ITEM-40303 on account 1001, BRL 403.03. The next clearing item is GET /api/collections/0004. Send header X-Correlation-Id set to E202611270304ACME."
+    reveals: L4
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L4:
+    clues:
+    - id: c1_l4
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0004
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270004ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40004"
+          amount: "400.04"
+          product: "doc transfer"
+          narrative: "Posted doc transfer ITEM-40004 on account 1001, BRL 400.04. The next clearing item is GET /api/settlements/0005. Send header X-Batch-Id set to E202611270005ACME."
+    - id: c2_l4
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0019
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270019ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40019"
+          amount: "400.19"
+          product: "foreign exchange"
+          narrative: "Posted foreign exchange ITEM-40019 on account 1001, BRL 400.19. The next clearing item is GET /api/settlements/0020. Send header X-End-To-End-Id set to E202611270020ACME."
+    - id: c3_l4
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0004
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270104ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40104"
+          amount: "401.04"
+          product: "doc transfer"
+          narrative: "Card scheme. Posted doc transfer ITEM-40104 on account 1001, BRL 401.04. The next clearing item is GET /api/cards/0005. Send header Idempotency-Key set to E202611270105ACME."
+    - id: c4_l4
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0004
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270204ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40204"
+          amount: "402.04"
+          product: "foreign exchange"
+          narrative: "Merchant batch. Posted foreign exchange ITEM-40204 on account 1001, BRL 402.04. The next clearing item is GET /api/batches/0005. Send header X-Clearing-Id set to E202611270205ACME."
+    - id: c5_l4
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0004
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270304ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40304"
+          amount: "403.04"
+          product: "automatic debit"
+          narrative: "Payroll batch. Posted automatic debit ITEM-40304 on account 1001, BRL 403.04. The next clearing item is GET /api/collections/0005. Send header X-Batch-Id set to E202611270305ACME."
+    reveals: L5
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L5:
+    clues:
+    - id: c1_l5
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0005
+        admit:
+          header: X-Batch-Id
+          value: "E202611270005ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40005"
+          amount: "400.05"
+          product: "boleto payment"
+          narrative: "Posted boleto payment ITEM-40005 on account 1001, BRL 400.05. The next clearing item is GET /api/settlements/0006. Send header X-Ledger-Ref set to E202611270006ACME."
+    - id: c2_l5
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0020
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270020ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40020"
+          amount: "400.20"
+          product: "insurance premium"
+          narrative: "Posted insurance premium ITEM-40020 on account 1001, BRL 400.20. The next clearing item is GET /api/settlements/0021. Send header Idempotency-Key set to E202611270021ACME."
+    - id: c3_l5
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0005
+        admit:
+          header: Idempotency-Key
+          value: "E202611270105ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40105"
+          amount: "401.05"
+          product: "boleto payment"
+          narrative: "Card scheme. Posted boleto payment ITEM-40105 on account 1001, BRL 401.05. The next clearing item is GET /api/cards/0006. Send header X-Correlation-Id set to E202611270106ACME."
+    - id: c4_l5
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0005
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270205ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40205"
+          amount: "402.05"
+          product: "insurance premium"
+          narrative: "Merchant batch. Posted insurance premium ITEM-40205 on account 1001, BRL 402.05. The next clearing item is GET /api/batches/0006. Send header X-End-To-End-Id set to E202611270206ACME."
+    - id: c5_l5
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0005
+        admit:
+          header: X-Batch-Id
+          value: "E202611270305ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40305"
+          amount: "403.05"
+          product: "payroll"
+          narrative: "Payroll batch. Posted payroll ITEM-40305 on account 1001, BRL 403.05. The next clearing item is GET /api/collections/0006. Send header X-Ledger-Ref set to E202611270306ACME."
+    reveals: L6
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L6:
+    clues:
+    - id: c1_l6
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0006
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270006ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40006"
+          amount: "400.06"
+          product: "boleto issuance"
+          narrative: "Posted boleto issuance ITEM-40006 on account 1001, BRL 400.06. The next clearing item is GET /api/settlements/0007. Send header X-Clearing-Id set to E202611270007ACME."
+    - id: c2_l6
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0021
+        admit:
+          header: Idempotency-Key
+          value: "E202611270021ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40021"
+          amount: "400.21"
+          product: "merchant settlement"
+          narrative: "Posted merchant settlement ITEM-40021 on account 1001, BRL 400.21. The next clearing item is GET /api/settlements/0022. Send header X-Correlation-Id set to E202611270022ACME."
+    - id: c3_l6
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0006
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270106ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40106"
+          amount: "401.06"
+          product: "boleto issuance"
+          narrative: "Card scheme. Posted boleto issuance ITEM-40106 on account 1001, BRL 401.06. The next clearing item is GET /api/cards/0007. Send header X-Batch-Id set to E202611270107ACME."
+    - id: c4_l6
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0006
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270206ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40206"
+          amount: "402.06"
+          product: "merchant settlement"
+          narrative: "Merchant batch. Posted merchant settlement ITEM-40206 on account 1001, BRL 402.06. The next clearing item is GET /api/batches/0007. Send header Idempotency-Key set to E202611270207ACME."
+    - id: c5_l6
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0006
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270306ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40306"
+          amount: "403.06"
+          product: "receivables anticipation"
+          narrative: "Payroll batch. Posted receivables anticipation ITEM-40306 on account 1001, BRL 403.06. The next clearing item is GET /api/collections/0007. Send header X-Clearing-Id set to E202611270307ACME."
+    reveals: L7
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L7:
+    clues:
+    - id: c1_l7
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0007
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270007ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40007"
+          amount: "400.07"
+          product: "credit card invoice"
+          narrative: "Posted credit card invoice ITEM-40007 on account 1001, BRL 400.07. The next clearing item is GET /api/settlements/0008. Send header X-End-To-End-Id set to E202611270008ACME."
+    - id: c2_l7
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0022
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270022ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40022"
+          amount: "400.22"
+          product: "chargeback"
+          narrative: "Posted chargeback ITEM-40022 on account 1001, BRL 400.22. The next clearing item is GET /api/settlements/0023. Send header X-Batch-Id set to E202611270023ACME."
+    - id: c3_l7
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0007
+        admit:
+          header: X-Batch-Id
+          value: "E202611270107ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40107"
+          amount: "401.07"
+          product: "credit card invoice"
+          narrative: "Card scheme. Posted credit card invoice ITEM-40107 on account 1001, BRL 401.07. The next clearing item is GET /api/cards/0008. Send header X-Ledger-Ref set to E202611270108ACME."
+    - id: c4_l7
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0007
+        admit:
+          header: Idempotency-Key
+          value: "E202611270207ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40207"
+          amount: "402.07"
+          product: "chargeback"
+          narrative: "Merchant batch. Posted chargeback ITEM-40207 on account 1001, BRL 402.07. The next clearing item is GET /api/batches/0008. Send header X-Correlation-Id set to E202611270208ACME."
+    - id: c5_l7
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0007
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270307ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40307"
+          amount: "403.07"
+          product: "card installment"
+          narrative: "Payroll batch. Posted card installment ITEM-40307 on account 1001, BRL 403.07. The next clearing item is GET /api/collections/0008. Send header X-End-To-End-Id set to E202611270308ACME."
+    reveals: L8
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L8:
+    clues:
+    - id: c1_l8
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0008
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270008ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40008"
+          amount: "400.08"
+          product: "credit card purchase"
+          narrative: "Posted credit card purchase ITEM-40008 on account 1001, BRL 400.08. The next clearing item is GET /api/settlements/0009. Send header Idempotency-Key set to E202611270009ACME."
+    - id: c2_l8
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0023
+        admit:
+          header: X-Batch-Id
+          value: "E202611270023ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40023"
+          amount: "400.23"
+          product: "open finance transfer"
+          narrative: "Posted open finance transfer ITEM-40023 on account 1001, BRL 400.23. The next clearing item is GET /api/settlements/0024. Send header X-Ledger-Ref set to E202611270024ACME."
+    - id: c3_l8
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0008
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270108ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40108"
+          amount: "401.08"
+          product: "credit card purchase"
+          narrative: "Card scheme. Posted credit card purchase ITEM-40108 on account 1001, BRL 401.08. The next clearing item is GET /api/cards/0009. Send header X-Clearing-Id set to E202611270109ACME."
+    - id: c4_l8
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0008
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270208ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40208"
+          amount: "402.08"
+          product: "open finance transfer"
+          narrative: "Merchant batch. Posted open finance transfer ITEM-40208 on account 1001, BRL 402.08. The next clearing item is GET /api/batches/0009. Send header X-Batch-Id set to E202611270209ACME."
+    - id: c5_l8
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0008
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270308ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40308"
+          amount: "403.08"
+          product: "credit card purchase"
+          narrative: "Payroll batch. Posted credit card purchase ITEM-40308 on account 1001, BRL 403.08. The next clearing item is GET /api/collections/0009. Send header Idempotency-Key set to E202611270309ACME."
+    reveals: L9
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L9:
+    clues:
+    - id: c1_l9
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0009
+        admit:
+          header: Idempotency-Key
+          value: "E202611270009ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40009"
+          amount: "400.09"
+          product: "card installment"
+          narrative: "Posted card installment ITEM-40009 on account 1001, BRL 400.09. The next clearing item is GET /api/settlements/0010. Send header X-Correlation-Id set to E202611270010ACME."
+    - id: c2_l9
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0024
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270024ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40024"
+          amount: "400.24"
+          product: "direct debit mandate"
+          narrative: "Posted direct debit mandate ITEM-40024 on account 1001, BRL 400.24. The next clearing item is GET /api/settlements/0025. Send header X-Clearing-Id set to E202611270025ACME."
+    - id: c3_l9
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0009
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270109ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40109"
+          amount: "401.09"
+          product: "card installment"
+          narrative: "Card scheme. Posted card installment ITEM-40109 on account 1001, BRL 401.09. The next clearing item is GET /api/cards/0010. Send header X-End-To-End-Id set to E202611270110ACME."
+    - id: c4_l9
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0009
+        admit:
+          header: X-Batch-Id
+          value: "E202611270209ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40209"
+          amount: "402.09"
+          product: "direct debit mandate"
+          narrative: "Merchant batch. Posted direct debit mandate ITEM-40209 on account 1001, BRL 402.09. The next clearing item is GET /api/batches/0010. Send header X-Ledger-Ref set to E202611270210ACME."
+    - id: c5_l9
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0009
+        admit:
+          header: Idempotency-Key
+          value: "E202611270309ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40309"
+          amount: "403.09"
+          product: "credit card invoice"
+          narrative: "Payroll batch. Posted credit card invoice ITEM-40309 on account 1001, BRL 403.09. The next clearing item is GET /api/collections/0010. Send header X-Correlation-Id set to E202611270310ACME."
+    reveals: L10
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L10:
+    clues:
+    - id: c1_l10
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0010
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270010ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40010"
+          amount: "400.10"
+          product: "receivables anticipation"
+          narrative: "Posted receivables anticipation ITEM-40010 on account 1001, BRL 400.10. The next clearing item is GET /api/settlements/0011. Send header X-Batch-Id set to E202611270011ACME."
+    - id: c2_l10
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0025
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270025ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40025"
+          amount: "400.25"
+          product: "scheduled payment"
+          narrative: "Posted scheduled payment ITEM-40025 on account 1001, BRL 400.25. The next clearing item is GET /api/settlements/0026. Send header X-End-To-End-Id set to E202611270026ACME."
+    - id: c3_l10
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0010
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270110ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40110"
+          amount: "401.10"
+          product: "receivables anticipation"
+          narrative: "Card scheme. Posted receivables anticipation ITEM-40110 on account 1001, BRL 401.10. The next clearing item is GET /api/cards/0011. Send header Idempotency-Key set to E202611270111ACME."
+    - id: c4_l10
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0010
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270210ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40210"
+          amount: "402.10"
+          product: "scheduled payment"
+          narrative: "Merchant batch. Posted scheduled payment ITEM-40210 on account 1001, BRL 402.10. The next clearing item is GET /api/batches/0011. Send header X-Clearing-Id set to E202611270211ACME."
+    - id: c5_l10
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0010
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270310ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40310"
+          amount: "403.10"
+          product: "boleto issuance"
+          narrative: "Payroll batch. Posted boleto issuance ITEM-40310 on account 1001, BRL 403.10. The next clearing item is GET /api/collections/0011. Send header X-Batch-Id set to E202611270311ACME."
+    reveals: L11
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L11:
+    clues:
+    - id: c1_l11
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0011
+        admit:
+          header: X-Batch-Id
+          value: "E202611270011ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40011"
+          amount: "400.11"
+          product: "payroll"
+          narrative: "Posted payroll ITEM-40011 on account 1001, BRL 400.11. The next clearing item is GET /api/settlements/0012. Send header X-Ledger-Ref set to E202611270012ACME."
+    - id: c2_l11
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0026
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270026ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40026"
+          amount: "400.26"
+          product: "split payment"
+          narrative: "Posted split payment ITEM-40026 on account 1001, BRL 400.26. The next clearing item is GET /api/settlements/0027. Send header Idempotency-Key set to E202611270027ACME."
+    - id: c3_l11
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0011
+        admit:
+          header: Idempotency-Key
+          value: "E202611270111ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40111"
+          amount: "401.11"
+          product: "payroll"
+          narrative: "Card scheme. Posted payroll ITEM-40111 on account 1001, BRL 401.11. The next clearing item is GET /api/cards/0012. Send header X-Correlation-Id set to E202611270112ACME."
+    - id: c4_l11
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0011
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270211ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40211"
+          amount: "402.11"
+          product: "split payment"
+          narrative: "Merchant batch. Posted split payment ITEM-40211 on account 1001, BRL 402.11. The next clearing item is GET /api/batches/0012. Send header X-End-To-End-Id set to E202611270212ACME."
+    - id: c5_l11
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0011
+        admit:
+          header: X-Batch-Id
+          value: "E202611270311ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40311"
+          amount: "403.11"
+          product: "boleto payment"
+          narrative: "Payroll batch. Posted boleto payment ITEM-40311 on account 1001, BRL 403.11. The next clearing item is GET /api/collections/0012. Send header X-Ledger-Ref set to E202611270312ACME."
+    reveals: L12
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L12:
+    clues:
+    - id: c1_l12
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0012
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270012ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40012"
+          amount: "400.12"
+          product: "automatic debit"
+          narrative: "Posted automatic debit ITEM-40012 on account 1001, BRL 400.12. The next clearing item is GET /api/settlements/0013. Send header X-Clearing-Id set to E202611270013ACME."
+    - id: c2_l12
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0027
+        admit:
+          header: Idempotency-Key
+          value: "E202611270027ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40027"
+          amount: "400.27"
+          product: "escrow posting"
+          narrative: "Posted escrow posting ITEM-40027 on account 1001, BRL 400.27. The next clearing item is GET /api/settlements/0028. Send header X-Correlation-Id set to E202611270028ACME."
+    - id: c3_l12
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0012
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270112ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40112"
+          amount: "401.12"
+          product: "automatic debit"
+          narrative: "Card scheme. Posted automatic debit ITEM-40112 on account 1001, BRL 401.12. The next clearing item is GET /api/cards/0013. Send header X-Batch-Id set to E202611270113ACME."
+    - id: c4_l12
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0012
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270212ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40212"
+          amount: "402.12"
+          product: "escrow posting"
+          narrative: "Merchant batch. Posted escrow posting ITEM-40212 on account 1001, BRL 402.12. The next clearing item is GET /api/batches/0013. Send header Idempotency-Key set to E202611270213ACME."
+    - id: c5_l12
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0012
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270312ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40312"
+          amount: "403.12"
+          product: "doc transfer"
+          narrative: "Payroll batch. Posted doc transfer ITEM-40312 on account 1001, BRL 403.12. The next clearing item is GET /api/collections/0013. Send header X-Clearing-Id set to E202611270313ACME."
+    reveals: L13
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L13:
+    clues:
+    - id: c1_l13
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0013
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270013ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40013"
+          amount: "400.13"
+          product: "utility bill"
+          narrative: "Posted utility bill ITEM-40013 on account 1001, BRL 400.13. The next clearing item is GET /api/settlements/0014. Send header X-End-To-End-Id set to E202611270014ACME."
+    - id: c2_l13
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0028
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270028ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40028"
+          amount: "400.28"
+          product: "consortium installment"
+          narrative: "Posted consortium installment ITEM-40028 on account 1001, BRL 400.28. The next clearing item is GET /api/settlements/0029. Send header X-Batch-Id set to E202611270029ACME."
+    - id: c3_l13
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0013
+        admit:
+          header: X-Batch-Id
+          value: "E202611270113ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40113"
+          amount: "401.13"
+          product: "utility bill"
+          narrative: "Card scheme. Posted utility bill ITEM-40113 on account 1001, BRL 401.13. The next clearing item is GET /api/cards/0014. Send header X-Ledger-Ref set to E202611270114ACME."
+    - id: c4_l13
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0013
+        admit:
+          header: Idempotency-Key
+          value: "E202611270213ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40213"
+          amount: "402.13"
+          product: "consortium installment"
+          narrative: "Merchant batch. Posted consortium installment ITEM-40213 on account 1001, BRL 402.13. The next clearing item is GET /api/batches/0014. Send header X-Correlation-Id set to E202611270214ACME."
+    - id: c5_l13
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0013
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270313ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40313"
+          amount: "403.13"
+          product: "ted transfer"
+          narrative: "Payroll batch. Posted ted transfer ITEM-40313 on account 1001, BRL 403.13. The next clearing item is GET /api/collections/0014. Send header X-End-To-End-Id set to E202611270314ACME."
+    reveals: L14
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L14:
+    clues:
+    - id: c1_l14
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0014
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270014ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40014"
+          amount: "400.14"
+          product: "tax payment"
+          narrative: "Posted tax payment ITEM-40014 on account 1001, BRL 400.14. The next clearing item is GET /api/settlements/0015. Send header Idempotency-Key set to E202611270015ACME."
+    - id: c2_l14
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0029
+        admit:
+          header: X-Batch-Id
+          value: "E202611270029ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40029"
+          amount: "400.29"
+          product: "payroll loan"
+          narrative: "Posted payroll loan ITEM-40029 on account 1001, BRL 400.29. The next clearing item is GET /api/settlements/0030. Send header X-Ledger-Ref set to E202611270030ACME."
+    - id: c3_l14
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0014
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270114ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40114"
+          amount: "401.14"
+          product: "tax payment"
+          narrative: "Card scheme. Posted tax payment ITEM-40114 on account 1001, BRL 401.14. The next clearing item is GET /api/cards/0015. Send header X-Clearing-Id set to E202611270115ACME."
+    - id: c4_l14
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0014
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270214ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40214"
+          amount: "402.14"
+          product: "payroll loan"
+          narrative: "Merchant batch. Posted payroll loan ITEM-40214 on account 1001, BRL 402.14. The next clearing item is GET /api/batches/0015. Send header X-Batch-Id set to E202611270215ACME."
+    - id: c5_l14
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0014
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270314ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40314"
+          amount: "403.14"
+          product: "pix transfer"
+          narrative: "Payroll batch. Posted pix transfer ITEM-40314 on account 1001, BRL 403.14. The next clearing item is GET /api/collections/0015. Send header Idempotency-Key set to E202611270315ACME."
+    reveals: L15
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L15:
+    clues:
+    - id: c1_l15
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0015
+        admit:
+          header: Idempotency-Key
+          value: "E202611270015ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40015"
+          amount: "400.15"
+          product: "loan installment"
+          narrative: "Posted loan installment ITEM-40015 on account 1001, BRL 400.15. The next clearing item is GET /api/settlements/0016. Send header X-Correlation-Id set to E202611270016ACME."
+    - id: c2_l15
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0030
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270030ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40030"
+          amount: "400.30"
+          product: "account maintenance fee"
+          narrative: "Posted account maintenance fee ITEM-40030 on account 1001, BRL 400.30. The next clearing item is GET /api/treasury/0001. Send header X-Batch-Id set to E202611270401ACME."
+    - id: c3_l15
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0015
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270115ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40115"
+          amount: "401.15"
+          product: "loan installment"
+          narrative: "Card scheme. Posted loan installment ITEM-40115 on account 1001, BRL 401.15. The next clearing item is GET /api/cards/0016. Send header X-End-To-End-Id set to E202611270116ACME."
+    - id: c4_l15
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0015
+        admit:
+          header: X-Batch-Id
+          value: "E202611270215ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40215"
+          amount: "402.15"
+          product: "account maintenance fee"
+          narrative: "Merchant batch. Posted account maintenance fee ITEM-40215 on account 1001, BRL 402.15. The next clearing item is GET /api/batches/0016. Send header X-Ledger-Ref set to E202611270216ACME."
+    - id: c5_l15
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0015
+        admit:
+          header: Idempotency-Key
+          value: "E202611270315ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40315"
+          amount: "403.15"
+          product: "account statement"
+          narrative: "Payroll batch. Posted account statement ITEM-40315 on account 1001, BRL 403.15. The next clearing item is GET /api/collections/0016. Send header X-Correlation-Id set to E202611270316ACME."
+    reveals: L16
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L16:
+    clues:
+    - id: c1_l16
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0016
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270016ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40016"
+          amount: "400.16"
+          product: "overdraft"
+          narrative: "Posted overdraft ITEM-40016 on account 1001, BRL 400.16. The next clearing item is GET /api/settlements/0017. Send header X-Batch-Id set to E202611270017ACME."
+    - id: c2_l16
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/treasury/0001
+        admit:
+          header: X-Batch-Id
+          value: "E202611270401ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40401"
+          amount: "404.01"
+          product: "account statement"
+          narrative: "Posted account statement ITEM-40401 on account 1001, BRL 404.01. The next clearing item is GET /api/treasury/0002. Send header X-Ledger-Ref set to E202611270402ACME."
+    - id: c3_l16
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0016
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270116ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40116"
+          amount: "401.16"
+          product: "overdraft"
+          narrative: "Card scheme. Posted overdraft ITEM-40116 on account 1001, BRL 401.16. The next clearing item is GET /api/cards/0017. Send header Idempotency-Key set to E202611270117ACME."
+    - id: c4_l16
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0016
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270216ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40216"
+          amount: "402.16"
+          product: "account statement"
+          narrative: "Merchant batch. Posted account statement ITEM-40216 on account 1001, BRL 402.16. The next clearing item is GET /api/batches/0017. Send header X-Clearing-Id set to E202611270217ACME."
+    - id: c5_l16
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0016
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270316ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40316"
+          amount: "403.16"
+          product: "account maintenance fee"
+          narrative: "Payroll batch. Posted account maintenance fee ITEM-40316 on account 1001, BRL 403.16. The next clearing item is GET /api/collections/0017. Send header X-Batch-Id set to E202611270317ACME."
+    reveals: L17
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L17:
+    clues:
+    - id: c1_l17
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0017
+        admit:
+          header: X-Batch-Id
+          value: "E202611270017ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40017"
+          amount: "400.17"
+          product: "savings deposit"
+          narrative: "Posted savings deposit ITEM-40017 on account 1001, BRL 400.17. The next clearing item is GET /api/settlements/0018. Send header X-Ledger-Ref set to E202611270018ACME."
+    - id: c2_l17
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/treasury/0002
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270402ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40402"
+          amount: "404.02"
+          product: "pix transfer"
+          narrative: "Posted pix transfer ITEM-40402 on account 1001, BRL 404.02. The next clearing item is GET /api/treasury/0003. Send header X-Clearing-Id set to E202611270403ACME."
+    - id: c3_l17
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0017
+        admit:
+          header: Idempotency-Key
+          value: "E202611270117ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40117"
+          amount: "401.17"
+          product: "savings deposit"
+          narrative: "Card scheme. Posted savings deposit ITEM-40117 on account 1001, BRL 401.17. The next clearing item is GET /api/cards/0018. Send header X-Correlation-Id set to E202611270118ACME."
+    - id: c4_l17
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0017
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270217ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40217"
+          amount: "402.17"
+          product: "pix transfer"
+          narrative: "Merchant batch. Posted pix transfer ITEM-40217 on account 1001, BRL 402.17. The next clearing item is GET /api/batches/0018. Send header X-End-To-End-Id set to E202611270218ACME."
+    - id: c5_l17
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0017
+        admit:
+          header: X-Batch-Id
+          value: "E202611270317ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40317"
+          amount: "403.17"
+          product: "payroll loan"
+          narrative: "Payroll batch. Posted payroll loan ITEM-40317 on account 1001, BRL 403.17. The next clearing item is GET /api/collections/0018. Send header X-Ledger-Ref set to E202611270318ACME."
+    reveals: L18
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L18:
+    clues:
+    - id: c1_l18
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0018
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270018ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40018"
+          amount: "400.18"
+          product: "investment redemption"
+          narrative: "Posted investment redemption ITEM-40018 on account 1001, BRL 400.18. The next clearing item is GET /api/settlements/0019. Send header X-Clearing-Id set to E202611270019ACME."
+    - id: c2_l18
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/treasury/0003
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270403ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40403"
+          amount: "404.03"
+          product: "ted transfer"
+          narrative: "Posted ted transfer ITEM-40403 on account 1001, BRL 404.03. The next clearing item is GET /api/treasury/0004. Send header X-End-To-End-Id set to E202611270404ACME."
+    - id: c3_l18
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0018
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270118ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40118"
+          amount: "401.18"
+          product: "investment redemption"
+          narrative: "Card scheme. Posted investment redemption ITEM-40118 on account 1001, BRL 401.18. The next clearing item is GET /api/cards/0019. Send header X-Batch-Id set to E202611270119ACME."
+    - id: c4_l18
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0018
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270218ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40218"
+          amount: "402.18"
+          product: "ted transfer"
+          narrative: "Merchant batch. Posted ted transfer ITEM-40218 on account 1001, BRL 402.18. The next clearing item is GET /api/batches/0019. Send header Idempotency-Key set to E202611270219ACME."
+    - id: c5_l18
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0018
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270318ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40318"
+          amount: "403.18"
+          product: "consortium installment"
+          narrative: "Payroll batch. Posted consortium installment ITEM-40318 on account 1001, BRL 403.18. The next clearing item is GET /api/collections/0019. Send header X-Clearing-Id set to E202611270319ACME."
+    reveals: L19
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L19:
+    clues:
+    - id: c1_l19
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0019
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270019ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40019"
+          amount: "400.19"
+          product: "foreign exchange"
+          narrative: "Posted foreign exchange ITEM-40019 on account 1001, BRL 400.19. The next clearing item is GET /api/settlements/0020. Send header X-End-To-End-Id set to E202611270020ACME."
+    - id: c2_l19
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/treasury/0004
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270404ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40404"
+          amount: "404.04"
+          product: "doc transfer"
+          narrative: "Posted doc transfer ITEM-40404 on account 1001, BRL 404.04. The next clearing item is GET /api/treasury/0005. Send header Idempotency-Key set to E202611270405ACME."
+    - id: c3_l19
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0019
+        admit:
+          header: X-Batch-Id
+          value: "E202611270119ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40119"
+          amount: "401.19"
+          product: "foreign exchange"
+          narrative: "Card scheme. Posted foreign exchange ITEM-40119 on account 1001, BRL 401.19. The next clearing item is GET /api/cards/0020. Send header X-Ledger-Ref set to E202611270120ACME."
+    - id: c4_l19
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0019
+        admit:
+          header: Idempotency-Key
+          value: "E202611270219ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40219"
+          amount: "402.19"
+          product: "doc transfer"
+          narrative: "Merchant batch. Posted doc transfer ITEM-40219 on account 1001, BRL 402.19. The next clearing item is GET /api/batches/0020. Send header X-Correlation-Id set to E202611270220ACME."
+    - id: c5_l19
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0019
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270319ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40319"
+          amount: "403.19"
+          product: "escrow posting"
+          narrative: "Payroll batch. Posted escrow posting ITEM-40319 on account 1001, BRL 403.19. The next clearing item is GET /api/collections/0020. Send header X-End-To-End-Id set to E202611270320ACME."
+    reveals: L20
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L20:
+    clues:
+    - id: c1_l20
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0020
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270020ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40020"
+          amount: "400.20"
+          product: "insurance premium"
+          narrative: "Posted insurance premium ITEM-40020 on account 1001, BRL 400.20. The next clearing item is GET /api/settlements/0021. Send header Idempotency-Key set to E202611270021ACME."
+    - id: c2_l20
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/treasury/0005
+        admit:
+          header: Idempotency-Key
+          value: "E202611270405ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40405"
+          amount: "404.05"
+          product: "boleto payment"
+          narrative: "Posted boleto payment ITEM-40405 on account 1001, BRL 404.05. The next clearing item is GET /api/treasury/0006. Send header X-Correlation-Id set to E202611270406ACME."
+    - id: c3_l20
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0020
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270120ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40120"
+          amount: "401.20"
+          product: "insurance premium"
+          narrative: "Card scheme. Posted insurance premium ITEM-40120 on account 1001, BRL 401.20. The next clearing item is GET /api/cards/0021. Send header X-Clearing-Id set to E202611270121ACME."
+    - id: c4_l20
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0020
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270220ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40220"
+          amount: "402.20"
+          product: "boleto payment"
+          narrative: "Merchant batch. Posted boleto payment ITEM-40220 on account 1001, BRL 402.20. The next clearing item is GET /api/batches/0021. Send header X-Batch-Id set to E202611270221ACME."
+    - id: c5_l20
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0020
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270320ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40320"
+          amount: "403.20"
+          product: "split payment"
+          narrative: "Payroll batch. Posted split payment ITEM-40320 on account 1001, BRL 403.20. The next clearing item is GET /api/collections/0021. Send header Idempotency-Key set to E202611270321ACME."
+    reveals: L21
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L21:
+    clues:
+    - id: c1_l21
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0021
+        admit:
+          header: Idempotency-Key
+          value: "E202611270021ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40021"
+          amount: "400.21"
+          product: "merchant settlement"
+          narrative: "Posted merchant settlement ITEM-40021 on account 1001, BRL 400.21. The next clearing item is GET /api/settlements/0022. Send header X-Correlation-Id set to E202611270022ACME."
+    - id: c2_l21
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/treasury/0006
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270406ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40406"
+          amount: "404.06"
+          product: "boleto issuance"
+          narrative: "Posted boleto issuance ITEM-40406 on account 1001, BRL 404.06. The next clearing item is GET /api/treasury/0007. Send header X-Batch-Id set to E202611270407ACME."
+    - id: c3_l21
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0021
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270121ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40121"
+          amount: "401.21"
+          product: "merchant settlement"
+          narrative: "Card scheme. Posted merchant settlement ITEM-40121 on account 1001, BRL 401.21. The next clearing item is GET /api/cards/0022. Send header X-End-To-End-Id set to E202611270122ACME."
+    - id: c4_l21
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0021
+        admit:
+          header: X-Batch-Id
+          value: "E202611270221ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40221"
+          amount: "402.21"
+          product: "boleto issuance"
+          narrative: "Merchant batch. Posted boleto issuance ITEM-40221 on account 1001, BRL 402.21. The next clearing item is GET /api/batches/0022. Send header X-Ledger-Ref set to E202611270222ACME."
+    - id: c5_l21
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0021
+        admit:
+          header: Idempotency-Key
+          value: "E202611270321ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40321"
+          amount: "403.21"
+          product: "scheduled payment"
+          narrative: "Payroll batch. Posted scheduled payment ITEM-40321 on account 1001, BRL 403.21. The next clearing item is GET /api/collections/0022. Send header X-Correlation-Id set to E202611270322ACME."
+    reveals: L22
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L22:
+    clues:
+    - id: c1_l22
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0022
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270022ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40022"
+          amount: "400.22"
+          product: "chargeback"
+          narrative: "Posted chargeback ITEM-40022 on account 1001, BRL 400.22. The next clearing item is GET /api/settlements/0023. Send header X-Batch-Id set to E202611270023ACME."
+    - id: c2_l22
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/treasury/0007
+        admit:
+          header: X-Batch-Id
+          value: "E202611270407ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40407"
+          amount: "404.07"
+          product: "credit card invoice"
+          narrative: "Posted credit card invoice ITEM-40407 on account 1001, BRL 404.07. The next clearing item is GET /api/treasury/0008. Send header X-Ledger-Ref set to E202611270408ACME."
+    - id: c3_l22
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0022
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270122ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40122"
+          amount: "401.22"
+          product: "chargeback"
+          narrative: "Card scheme. Posted chargeback ITEM-40122 on account 1001, BRL 401.22. The next clearing item is GET /api/cards/0023. Send header Idempotency-Key set to E202611270123ACME."
+    - id: c4_l22
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0022
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270222ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40222"
+          amount: "402.22"
+          product: "credit card invoice"
+          narrative: "Merchant batch. Posted credit card invoice ITEM-40222 on account 1001, BRL 402.22. The next clearing item is GET /api/batches/0023. Send header X-Clearing-Id set to E202611270223ACME."
+    - id: c5_l22
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0022
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270322ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40322"
+          amount: "403.22"
+          product: "direct debit mandate"
+          narrative: "Payroll batch. Posted direct debit mandate ITEM-40322 on account 1001, BRL 403.22. The next clearing item is GET /api/collections/0023. Send header X-Batch-Id set to E202611270323ACME."
+    reveals: L23
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L23:
+    clues:
+    - id: c1_l23
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0023
+        admit:
+          header: X-Batch-Id
+          value: "E202611270023ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40023"
+          amount: "400.23"
+          product: "open finance transfer"
+          narrative: "Posted open finance transfer ITEM-40023 on account 1001, BRL 400.23. The next clearing item is GET /api/settlements/0024. Send header X-Ledger-Ref set to E202611270024ACME."
+    - id: c2_l23
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/treasury/0008
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270408ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40408"
+          amount: "404.08"
+          product: "credit card purchase"
+          narrative: "Posted credit card purchase ITEM-40408 on account 1001, BRL 404.08. The next clearing item is GET /api/treasury/0009. Send header X-Clearing-Id set to E202611270409ACME."
+    - id: c3_l23
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0023
+        admit:
+          header: Idempotency-Key
+          value: "E202611270123ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40123"
+          amount: "401.23"
+          product: "open finance transfer"
+          narrative: "Card scheme. Posted open finance transfer ITEM-40123 on account 1001, BRL 401.23. The next clearing item is GET /api/cards/0024. Send header X-Correlation-Id set to E202611270124ACME."
+    - id: c4_l23
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0023
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270223ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40223"
+          amount: "402.23"
+          product: "credit card purchase"
+          narrative: "Merchant batch. Posted credit card purchase ITEM-40223 on account 1001, BRL 402.23. The next clearing item is GET /api/batches/0024. Send header X-End-To-End-Id set to E202611270224ACME."
+    - id: c5_l23
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0023
+        admit:
+          header: X-Batch-Id
+          value: "E202611270323ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40323"
+          amount: "403.23"
+          product: "open finance transfer"
+          narrative: "Payroll batch. Posted open finance transfer ITEM-40323 on account 1001, BRL 403.23. The next clearing item is GET /api/collections/0024. Send header X-Ledger-Ref set to E202611270324ACME."
+    reveals: L24
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L24:
+    clues:
+    - id: c1_l24
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0024
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270024ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40024"
+          amount: "400.24"
+          product: "direct debit mandate"
+          narrative: "Posted direct debit mandate ITEM-40024 on account 1001, BRL 400.24. The next clearing item is GET /api/settlements/0025. Send header X-Clearing-Id set to E202611270025ACME."
+    - id: c2_l24
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/treasury/0009
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270409ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40409"
+          amount: "404.09"
+          product: "card installment"
+          narrative: "Posted card installment ITEM-40409 on account 1001, BRL 404.09. The next clearing item is GET /api/treasury/0010. Send header X-End-To-End-Id set to E202611270410ACME."
+    - id: c3_l24
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0024
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270124ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40124"
+          amount: "401.24"
+          product: "direct debit mandate"
+          narrative: "Card scheme. Posted direct debit mandate ITEM-40124 on account 1001, BRL 401.24. The next clearing item is GET /api/cards/0025. Send header X-Batch-Id set to E202611270125ACME."
+    - id: c4_l24
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0024
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270224ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40224"
+          amount: "402.24"
+          product: "card installment"
+          narrative: "Merchant batch. Posted card installment ITEM-40224 on account 1001, BRL 402.24. The next clearing item is GET /api/batches/0025. Send header Idempotency-Key set to E202611270225ACME."
+    - id: c5_l24
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0024
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270324ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40324"
+          amount: "403.24"
+          product: "chargeback"
+          narrative: "Payroll batch. Posted chargeback ITEM-40324 on account 1001, BRL 403.24. The next clearing item is GET /api/collections/0025. Send header X-Clearing-Id set to E202611270325ACME."
+    reveals: L25
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L25:
+    clues:
+    - id: c1_l25
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0025
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270025ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40025"
+          amount: "400.25"
+          product: "scheduled payment"
+          narrative: "Posted scheduled payment ITEM-40025 on account 1001, BRL 400.25. The next clearing item is GET /api/settlements/0026. Send header X-End-To-End-Id set to E202611270026ACME."
+    - id: c2_l25
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/treasury/0010
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270410ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40410"
+          amount: "404.10"
+          product: "receivables anticipation"
+          narrative: "Posted receivables anticipation ITEM-40410 on account 1001, BRL 404.10. The next clearing item is GET /api/treasury/0011. Send header Idempotency-Key set to E202611270411ACME."
+    - id: c3_l25
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0025
+        admit:
+          header: X-Batch-Id
+          value: "E202611270125ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40125"
+          amount: "401.25"
+          product: "scheduled payment"
+          narrative: "Card scheme. Posted scheduled payment ITEM-40125 on account 1001, BRL 401.25. The next clearing item is GET /api/cards/0026. Send header X-Ledger-Ref set to E202611270126ACME."
+    - id: c4_l25
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0025
+        admit:
+          header: Idempotency-Key
+          value: "E202611270225ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40225"
+          amount: "402.25"
+          product: "receivables anticipation"
+          narrative: "Merchant batch. Posted receivables anticipation ITEM-40225 on account 1001, BRL 402.25. The next clearing item is GET /api/batches/0026. Send header X-Correlation-Id set to E202611270226ACME."
+    - id: c5_l25
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0025
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270325ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40325"
+          amount: "403.25"
+          product: "merchant settlement"
+          narrative: "Payroll batch. Posted merchant settlement ITEM-40325 on account 1001, BRL 403.25. The next clearing item is GET /api/collections/0026. Send header X-End-To-End-Id set to E202611270326ACME."
+    reveals: L26
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L26:
+    clues:
+    - id: c1_l26
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0026
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270026ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40026"
+          amount: "400.26"
+          product: "split payment"
+          narrative: "Posted split payment ITEM-40026 on account 1001, BRL 400.26. The next clearing item is GET /api/settlements/0027. Send header Idempotency-Key set to E202611270027ACME."
+    - id: c2_l26
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/treasury/0011
+        admit:
+          header: Idempotency-Key
+          value: "E202611270411ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40411"
+          amount: "404.11"
+          product: "payroll"
+          narrative: "Posted payroll ITEM-40411 on account 1001, BRL 404.11. The next clearing item is GET /api/treasury/0012. Send header X-Correlation-Id set to E202611270412ACME."
+    - id: c3_l26
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0026
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270126ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40126"
+          amount: "401.26"
+          product: "split payment"
+          narrative: "Card scheme. Posted split payment ITEM-40126 on account 1001, BRL 401.26. The next clearing item is GET /api/cards/0027. Send header X-Clearing-Id set to E202611270127ACME."
+    - id: c4_l26
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0026
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270226ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40226"
+          amount: "402.26"
+          product: "payroll"
+          narrative: "Merchant batch. Posted payroll ITEM-40226 on account 1001, BRL 402.26. The next clearing item is GET /api/batches/0027. Send header X-Batch-Id set to E202611270227ACME."
+    - id: c5_l26
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0026
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270326ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40326"
+          amount: "403.26"
+          product: "insurance premium"
+          narrative: "Payroll batch. Posted insurance premium ITEM-40326 on account 1001, BRL 403.26. The next clearing item is GET /api/collections/0027. Send header Idempotency-Key set to E202611270327ACME."
+    reveals: L27
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L27:
+    clues:
+    - id: c1_l27
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0027
+        admit:
+          header: Idempotency-Key
+          value: "E202611270027ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40027"
+          amount: "400.27"
+          product: "escrow posting"
+          narrative: "Posted escrow posting ITEM-40027 on account 1001, BRL 400.27. The next clearing item is GET /api/settlements/0028. Send header X-Correlation-Id set to E202611270028ACME."
+    - id: c2_l27
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/treasury/0012
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270412ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40412"
+          amount: "404.12"
+          product: "automatic debit"
+          narrative: "Posted automatic debit ITEM-40412 on account 1001, BRL 404.12. The next clearing item is GET /api/treasury/0013. Send header X-Batch-Id set to E202611270413ACME."
+    - id: c3_l27
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0027
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270127ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40127"
+          amount: "401.27"
+          product: "escrow posting"
+          narrative: "Card scheme. Posted escrow posting ITEM-40127 on account 1001, BRL 401.27. The next clearing item is GET /api/cards/0028. Send header X-End-To-End-Id set to E202611270128ACME."
+    - id: c4_l27
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0027
+        admit:
+          header: X-Batch-Id
+          value: "E202611270227ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40227"
+          amount: "402.27"
+          product: "automatic debit"
+          narrative: "Merchant batch. Posted automatic debit ITEM-40227 on account 1001, BRL 402.27. The next clearing item is GET /api/batches/0028. Send header X-Ledger-Ref set to E202611270228ACME."
+    - id: c5_l27
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0027
+        admit:
+          header: Idempotency-Key
+          value: "E202611270327ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40327"
+          amount: "403.27"
+          product: "foreign exchange"
+          narrative: "Payroll batch. Posted foreign exchange ITEM-40327 on account 1001, BRL 403.27. The next clearing item is GET /api/collections/0028. Send header X-Correlation-Id set to E202611270328ACME."
+    reveals: L28
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L28:
+    clues:
+    - id: c1_l28
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0028
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270028ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40028"
+          amount: "400.28"
+          product: "consortium installment"
+          narrative: "Posted consortium installment ITEM-40028 on account 1001, BRL 400.28. The next clearing item is GET /api/settlements/0029. Send header X-Batch-Id set to E202611270029ACME."
+    - id: c2_l28
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/treasury/0013
+        admit:
+          header: X-Batch-Id
+          value: "E202611270413ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40413"
+          amount: "404.13"
+          product: "utility bill"
+          narrative: "Posted utility bill ITEM-40413 on account 1001, BRL 404.13. The next clearing item is GET /api/treasury/0014. Send header X-Ledger-Ref set to E202611270414ACME."
+    - id: c3_l28
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0028
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270128ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40128"
+          amount: "401.28"
+          product: "consortium installment"
+          narrative: "Card scheme. Posted consortium installment ITEM-40128 on account 1001, BRL 401.28. The next clearing item is GET /api/cards/0029. Send header Idempotency-Key set to E202611270129ACME."
+    - id: c4_l28
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0028
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270228ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40228"
+          amount: "402.28"
+          product: "utility bill"
+          narrative: "Merchant batch. Posted utility bill ITEM-40228 on account 1001, BRL 402.28. The next clearing item is GET /api/batches/0029. Send header X-Clearing-Id set to E202611270229ACME."
+    - id: c5_l28
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0028
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270328ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40328"
+          amount: "403.28"
+          product: "investment redemption"
+          narrative: "Payroll batch. Posted investment redemption ITEM-40328 on account 1001, BRL 403.28. The next clearing item is GET /api/collections/0029. Send header X-Batch-Id set to E202611270329ACME."
+    reveals: L29
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L29:
+    clues:
+    - id: c1_l29
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0029
+        admit:
+          header: X-Batch-Id
+          value: "E202611270029ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40029"
+          amount: "400.29"
+          product: "payroll loan"
+          narrative: "Posted payroll loan ITEM-40029 on account 1001, BRL 400.29. The next clearing item is GET /api/settlements/0030. Send header X-Ledger-Ref set to E202611270030ACME."
+    - id: c2_l29
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/treasury/0014
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270414ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40414"
+          amount: "404.14"
+          product: "tax payment"
+          narrative: "Posted tax payment ITEM-40414 on account 1001, BRL 404.14. The next clearing item is GET /api/treasury/0015. Send header X-Clearing-Id set to E202611270415ACME."
+    - id: c3_l29
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0029
+        admit:
+          header: Idempotency-Key
+          value: "E202611270129ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40129"
+          amount: "401.29"
+          product: "payroll loan"
+          narrative: "Card scheme. Posted payroll loan ITEM-40129 on account 1001, BRL 401.29. The next clearing item is GET /api/cards/0030. Send header X-Correlation-Id set to E202611270130ACME."
+    - id: c4_l29
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0029
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270229ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40229"
+          amount: "402.29"
+          product: "tax payment"
+          narrative: "Merchant batch. Posted tax payment ITEM-40229 on account 1001, BRL 402.29. The next clearing item is GET /api/batches/0030. Send header X-End-To-End-Id set to E202611270230ACME."
+    - id: c5_l29
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0029
+        admit:
+          header: X-Batch-Id
+          value: "E202611270329ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40329"
+          amount: "403.29"
+          product: "savings deposit"
+          narrative: "Payroll batch. Posted savings deposit ITEM-40329 on account 1001, BRL 403.29. The next clearing item is GET /api/collections/0030. Send header X-Ledger-Ref set to E202611270330ACME."
+    reveals: L30
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L30:
+    clues:
+    - id: c1_l30
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0030
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270030ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40030"
+          amount: "400.30"
+          product: "account maintenance fee"
+          narrative: "Posted account maintenance fee ITEM-40030 on account 1001, BRL 400.30. This item has no further settlement."
+    - id: c2_l30
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/treasury/0015
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270415ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40415"
+          amount: "404.15"
+          product: "loan installment"
+          narrative: "Posted loan installment ITEM-40415 on account 1001, BRL 404.15. This item has no further settlement."
+    - id: c3_l30
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/cards/0030
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270130ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40130"
+          amount: "401.30"
+          product: "account maintenance fee"
+          narrative: "Card scheme. Posted account maintenance fee ITEM-40130 on account 1001, BRL 401.30. This item has no further settlement."
+    - id: c4_l30
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/batches/0030
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270230ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40230"
+          amount: "402.30"
+          product: "loan installment"
+          narrative: "Merchant batch. Posted loan installment ITEM-40230 on account 1001, BRL 402.30. This item has no further settlement."
+    - id: c5_l30
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/collections/0030
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270330ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: "posting"
+          settlement_id: "ITEM-40330"
+          amount: "403.30"
+          product: "overdraft"
+          narrative: "Payroll batch. Posted overdraft ITEM-40330 on account 1001, BRL 403.30. This item has no further settlement."
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
