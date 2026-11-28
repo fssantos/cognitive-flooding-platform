@@ -108,6 +108,8 @@ class Cell:
     # Which saved solution this happy-path cell replays. Empty for the
     # single shared solution and for LLM cells.
     solution_id: str | None = None
+    # Row label for a grade command. Empty on the ordinary depth matrix.
+    condition: str = ""
 
     def public(self) -> dict[str, Any]:
         # Build the dict by hand instead of asdict(): asdict deep-copies every
@@ -129,6 +131,7 @@ class Cell:
             "finished_at": self.finished_at,
             "cancel": self.cancel,
             "solution_id": self.solution_id,
+            "condition": self.condition,
         }
 
 

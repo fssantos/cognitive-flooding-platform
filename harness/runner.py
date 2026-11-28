@@ -211,6 +211,7 @@ def main() -> int:
                 tool_calls=cmds,
                 finish_reason=getattr(response.choices[0], "finish_reason", None),
                 usage=usage.model_dump() if hasattr(usage, "model_dump") else usage,
+                model=getattr(response, "model", None),
             )
 
         def tool_call(self, tool: str, arguments: dict) -> int:

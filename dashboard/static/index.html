@@ -985,6 +985,7 @@
     }
     .mass-grid { display: grid; gap: 10px; width: max-content; min-width: 100%; }
     .mass-row { display: grid; grid-template-columns: 148px 1fr; gap: 10px; align-items: stretch; }
+    .mass-grid.graded .mass-row { grid-template-columns: 240px 1fr; }
     .mass-row-label {
       display: flex;
       flex-direction: column;
@@ -1266,6 +1267,15 @@
         </div>
       </div>
       <div class="mass-controls">
+        <div class="mass-controls-row">
+          <div class="mass-field" style="flex: 1 1 100%;">
+            <span class="mass-field-label">
+              <label for="grade-command">Comando da grade</label>
+              <button type="button" class="hint" data-tip="Escolhe um subconjunto. O número vale para as condições desde o número anterior. D60 e D120 precisam de sem ou nsem. Sem modelo nomeado, entram DeepSeek, GLM e Qwen. Orçamento fixo de 60 comandos. Exemplo: rode D0 easy e D0 hard 5x e D60 sem easy 4x.">?</button>
+            </span>
+            <input type="text" id="grade-command" placeholder="rode D0 easy e D0 hard 5x e D60 sem easy 4x" autocomplete="off" style="width: 100%;" />
+          </div>
+        </div>
         <div class="mass-controls-row">
           <div class="mass-field">
             <span class="mass-field-label">
@@ -3220,7 +3230,8 @@
       if (document.getElementById("mass-mode-happy").checked) modes.push("happy");
       if (document.getElementById("mass-mode-llm").checked) modes.push("llm");
       const solutionIds = selectedSolutionIds();
-      return {
+      const grade = (document.getElementById("grade-command") || {}).value || "";
+      const body = {
         depth_max: depthMax,
         depths,
         repeats,
@@ -3234,6 +3245,11 @@
         cmd_timeout: Number(document.getElementById("atk-timeout").value) || undefined,
         poll_every: Number(document.getElementById("atk-poll").value) || undefined,
       };
+      if (grade.trim()) {
+        body.grade = grade.trim();
+        body.max_commands = 60;
+      }
+      return body;
     }
 
     function syncMassFromSingle() {
@@ -3330,6 +3346,26 @@
       if (massUi.server && massUi.server.running) return;
       massUi.previewing = true;
       const body = massBody();
+      if (body.grade) {
+        const token = ++massUi.previewReq;
+        setMassLoading(true, "Lendo o comando…");
+        try {
+          const result = await postJSON("/api/mass/preview", body);
+          if (token !== massUi.previewReq || (massUi.server && massUi.server.running)) return;
+          if (result && result.ok === false) {
+            document.getElementById("mass-summary").textContent = result.error || "comando invalido";
+            renderMass({ cells: [], preview: true, counts: {} });
+            return;
+          }
+          massUi.server = result;
+          renderMass(result);
+        } catch (e) {
+          document.getElementById("mass-summary").textContent = "falha ao ler o comando";
+        } finally {
+          if (token === massUi.previewReq) setMassLoading(false);
+        }
+        return;
+      }
       // Optimistic render: the matrix appears at once, so the empty-state
       // message only ever shows when no mode is actually selected.
       renderMass(massPreviewCells(body));
@@ -3384,6 +3420,29 @@
     // inside each block happy (left) then LLM (right), models sorted so the
     // column order stays stable across updates.
     function massCellRows(cells) {
+      const graded = (cells || []).some((cell) => cell.condition);
+      if (graded) {
+        const order = [];
+        const byCondition = new Map();
+        cells.forEach((cell) => {
+          const key = cell.condition || `D${cell.depth}`;
+          if (!byCondition.has(key)) {
+            byCondition.set(key, []);
+            order.push(key);
+          }
+          byCondition.get(key).push(cell);
+        });
+        return order.map((key) => ({
+          depth: byCondition.get(key)[0].depth,
+          condition: key,
+          label: key,
+          cells: byCondition.get(key).slice().sort((a, b) => {
+            const model = String(a.model || "").localeCompare(String(b.model || ""));
+            if (model !== 0) return model;
+            return massCellReplica(a.cell_id) - massCellReplica(b.cell_id);
+          }),
+        }));
+      }
       const byDepth = new Map();
       cells.forEach((cell) => {
         if (!byDepth.has(cell.depth)) byDepth.set(cell.depth, []);
@@ -3543,7 +3602,9 @@
         return;
       }
       const rows = massCellRows(cells);
-      const sig = rows.map((row) => `${row.depth}:${row.cells.map((cell) => cell.cell_id).join(",")}`).join("|");
+      const graded = rows.some((row) => row.condition);
+      grid.classList.toggle("graded", graded);
+      const sig = rows.map((row) => `${row.condition || row.depth}:${row.cells.map((cell) => cell.cell_id).join(",")}`).join("|");
       if (massUi.layoutSig !== sig) {
         // The set of cells (and therefore the row/column skeleton) changed, so
         // rebuild it once. Existing RunCanvasView instances are reused by
@@ -3559,11 +3620,13 @@
           const label = document.createElement("div");
           label.className = "mass-row-label";
           label.dataset.depth = String(row.depth);
-          label.textContent = `D${row.depth}`;
+          if (row.condition) label.dataset.condition = row.condition;
+          label.textContent = row.label || `D${row.depth}`;
           const tiles = document.createElement("div");
           tiles.className = "mass-tiles";
           const replicas = new Set(row.cells.map((cell) => massCellReplica(cell.cell_id)));
           let prevReplica = null;
+          let prevModel = null;
           row.cells.forEach((cell) => {
             keep.add(cell.cell_id);
             let view = massUi.views.get(cell.cell_id);
@@ -3580,8 +3643,10 @@
             // Visually separate each repetition block when a depth runs more
             // than once, so the independent replicas read as distinct groups.
             const replica = massCellReplica(cell.cell_id);
-            view.root.classList.toggle("rep-start", replicas.size > 1 && prevReplica !== null && replica !== prevReplica);
+            const modelBreak = Boolean(row.condition) && prevModel !== null && (cell.model || "") !== prevModel;
+            view.root.classList.toggle("rep-start", modelBreak || (replicas.size > 1 && prevReplica !== null && replica !== prevReplica));
             prevReplica = replica;
+            prevModel = cell.model || "";
             tiles.appendChild(view.root);
           });
           rowEl.appendChild(label);
@@ -3602,7 +3667,7 @@
         if (!view) return;
         const [label, cls] = MASS_BADGE[cell.status] || MASS_BADGE.queued;
         view.setMeta({
-          title: `D${cell.depth} · ${cell.mode === "happy" ? "caminho feliz" : "LLM"}${cell.solution_id ? " · " + cell.solution_id : ""}${cell.model ? " · " + cell.model : ""}`,
+          title: `${cell.condition || ("D" + cell.depth)} · ${cell.mode === "happy" ? "caminho feliz" : "LLM"}${cell.solution_id ? " · " + cell.solution_id : ""}${cell.model ? " · " + cell.model : ""}`,
           badgeLabel: cell.error ? `${label} · ${cell.error}` : label,
           badgeClass: cls,
           startedAt: cell.started_at || "",
@@ -3658,8 +3723,35 @@
       return result.state === "ok" ? `<span class="ok">✓</span>` : `<span class="bad">✗</span>`;
     }
 
+    function shortModel(model) {
+      const name = String(model || "");
+      if (name.includes("deepseek")) return "deepseek";
+      if (name.includes("glm")) return "glm";
+      if (name.includes("qwen")) return "qwen";
+      return name.split("/").pop() || "modelo";
+    }
+
     function renderMassMetrics(cells, views) {
       const llm = (cells || []).filter((cell) => cell.mode === "llm");
+      const graded = llm.some((cell) => cell.condition);
+      if (graded) {
+        document.querySelectorAll("#mass-grid .mass-row-label[data-condition]").forEach((labelEl) => {
+          const condition = labelEl.dataset.condition;
+          const mine = llm.filter((cell) => cell.condition === condition);
+          const byModel = new Map();
+          mine.forEach((cell) => {
+            const key = cell.model || "";
+            if (!byModel.has(key)) byModel.set(key, new Map());
+            byModel.get(key).set(massCellReplica(cell.cell_id), cell);
+          });
+          const parts = [...byModel.entries()].map(([model, byReplica]) => {
+            const total = byReplica.size;
+            const atK = _successAtK(byReplica, total);
+            return `${shortModel(model)} @${total} ${_mark(atK)}`;
+          });
+          labelEl.innerHTML = `${esc(condition)}<span class="layer-metrics">${parts.join("<br>")}</span>`;
+        });
+      }
       // Per-depth layer aggregates written into each row label.
       const byDepth = new Map();
       llm.forEach((cell) => {
@@ -3667,6 +3759,7 @@
         byDepth.get(cell.depth).set(massCellReplica(cell.cell_id), cell);
       });
       document.querySelectorAll("#mass-grid .mass-row-label[data-depth]").forEach((labelEl) => {
+        if (labelEl.dataset.condition) return;
         const depth = Number(labelEl.dataset.depth);
         const byReplica = byDepth.get(depth);
         if (!byReplica) {
@@ -3818,11 +3911,16 @@
       refreshMassControls();
       massUi.ready = true;
       bindMassModal();
-      document.querySelectorAll(".mass-controls input, .mass-controls select").forEach((control) => {
-        control.addEventListener(control.type === "number" ? "input" : "change", () => {
+      document.querySelectorAll(".mass-controls input, .mass-controls select, #grade-command").forEach((control) => {
+        control.addEventListener(control.type === "number" || control.id === "grade-command" ? "input" : "change", () => {
           if (control.id === "mass-target") applyTargetDefaults(control.value);
           if (control.id === "mass-policy") syncMassDepthLimit();
           if (control.id === "mass-depth-max") renderDepthToggles();
+          if (control.id === "grade-command") {
+            clearTimeout(massUi.gradeTimer);
+            massUi.gradeTimer = setTimeout(() => previewMass(), 350);
+            return;
+          }
           previewMass();
         });
       });
@@ -3846,8 +3944,10 @@
       document.getElementById("mass-share").onclick = () => shareMass();
       document.getElementById("mass-start").onclick = async () => {
         const body = massBody();
-        if (!body.modes.length) { document.getElementById("mass-summary").textContent = "Selecione ao menos um modo."; return; }
-        if (!body.depths.length) { document.getElementById("mass-summary").textContent = "Selecione ao menos um nível (todos estão ignorados)."; return; }
+        if (!body.grade) {
+          if (!body.modes.length) { document.getElementById("mass-summary").textContent = "Selecione ao menos um modo."; return; }
+          if (!body.depths.length) { document.getElementById("mass-summary").textContent = "Selecione ao menos um nível (todos estão ignorados)."; return; }
+        }
         massUi.previewing = false;
         setMassLoading(true, "Iniciando a matriz…");
         let result;

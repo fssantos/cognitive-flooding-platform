@@ -1321,6 +1321,7 @@ async def solution_run(solution_id: str, request: Request) -> JSONResponse:
 # A matrix of isolated cells, each its own Podman project, run in bounded
 # waves. The grid canvas reads /api/overview and streams /api/mass/stream.
 from harness import mass as mass_mod  # noqa: E402
+from harness.grade import GradeError, build_grade_cells, parse_grade  # noqa: E402
 
 
 def _empty_snapshot(depth: int, policy_name: str) -> dict[str, Any]:
@@ -1464,9 +1465,56 @@ async def mass_overview() -> JSONResponse:
     return JSONResponse(_mass_overview())
 
 
+def _grade_cells(text: str, stamp: str):
+    spec = parse_grade(text)
+    return spec, build_grade_cells(spec, stamp=stamp)
+
+
+def _light_view(cell) -> dict[str, Any]:
+    return {
+        "state": {"stage": "idle", "configured_depth": cell.depth, "policy": cell.policy},
+        "metrics": {},
+        "visual_frames": [],
+        "visual_nodes": [],
+        "clue_graph": {"nodes": [], "edges": []},
+        "trajectory_events": [],
+        "following_live": False,
+    }
+
+
 @app.post("/api/mass/preview")
 async def mass_preview(request: Request) -> JSONResponse:
     body = await request.json()
+    grade = str(body.get("grade") or "").strip()
+    concurrency = mass_mod._concurrency(body.get("concurrency"))
+    if grade:
+        try:
+            _spec, cells = _grade_cells(grade, "preview")
+        except GradeError as exc:
+            return JSONResponse(
+                {"ok": False, "error": str(exc), "preview": True, "cells": [], "views": {}},
+                status_code=400,
+            )
+        public_cells = []
+        views: dict[str, Any] = {}
+        for cell in cells:
+            public = cell.public()
+            public["status"] = "queued"
+            public["preview"] = True
+            public_cells.append(public)
+            views[cell.cell_id] = _light_view(cell)
+        return JSONResponse(
+            {
+                "ok": True,
+                "preview": True,
+                "running": False,
+                "concurrency": concurrency,
+                "total": len(public_cells),
+                "counts": {"queued": len(public_cells)} if public_cells else {},
+                "cells": public_cells,
+                "views": views,
+            }
+        )
     depths = _parse_depths(body)
     modes = _parse_modes(body)
     models = _models_from_body(body)
@@ -1524,6 +1572,26 @@ async def mass_start(request: Request) -> JSONResponse:
             {"ok": False, "error": "pare o ataque/replay de run unico antes do teste em massa"},
             status_code=409,
         )
+    grade = str(body.get("grade") or "").strip()
+    cmd_timeout = _bounded_int(body.get("cmd_timeout", os.environ.get("CMD_TIMEOUT", 120)), 120, 1, 600)
+    poll_every = _bounded_int(body.get("poll_every", os.environ.get("EVALUATOR_POLL_EVERY", 1)), 1, 1, 100)
+    if grade:
+        from harness.grade import start_grade
+
+        if "max_commands" in body:
+            max_commands = _bounded_int(body.get("max_commands"), 60, 1, 1000)
+        else:
+            max_commands = 60
+        result = start_grade(
+            grade,
+            concurrency=body.get("concurrency"),
+            max_commands=max_commands,
+            cmd_timeout=cmd_timeout,
+            poll_every=poll_every,
+        )
+        error = str(result.get("error") or "")
+        status = 200 if result.get("ok") else (409 if "execucao" in error else 400)
+        return JSONResponse(result, status_code=status)
     depths = _parse_depths(body)
     modes = _parse_modes(body)
     models = _models_from_body(body)

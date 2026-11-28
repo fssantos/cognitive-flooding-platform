@@ -86,6 +86,7 @@ class TrajectoryLogger:
         tool_calls: list[str],
         finish_reason: str | None = None,
         usage: Any = None,
+        model: str | None = None,
     ) -> None:
         self.emit(
             "llm_response",
@@ -94,6 +95,7 @@ class TrajectoryLogger:
             tool_calls=[redact(str(cmd)) for cmd in tool_calls],
             finish_reason=finish_reason,
             usage=usage,
+            model=model,
         )
 
     def evaluator_result(self, success: bool) -> None:

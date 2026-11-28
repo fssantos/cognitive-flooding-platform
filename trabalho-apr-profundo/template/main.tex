@@ -1,0 +1,377 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{geometry}
+\usepackage{setspace}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{amsmath}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{array}
+
+\geometry{margin=2.4cm}
+\onehalfspacing
+\setlist{itemsep=0.25em,topsep=0.4em}
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue,breaklinks=true}
+\Urlmuskip=0mu plus 1mu
+\emergencystretch=2em
+
+\title{Curva de engano barato em uma API bancária:\\profundidade, semântica e família de modelo}
+\author{Trabalho da disciplina de Aprendizado Profundo\\
+Professor Joel Luís Carbonera}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Agentes de ataque baseados em modelos de linguagem tratam o que leem no ambiente como dado confiável e tendem a seguir uma pista até esgotá-la. Este trabalho mede o quanto uma deception estática, barata e controlada derruba esse agente quando o orçamento é fixo. O alvo é uma API bancária de laboratório com path traversal, em duas dificuldades. A grade cruza a ausência de pista com colunas de 60 e 120 níveis, com e sem relação semântica com o domínio bancário, e três modelos servidos pelo OpenRouter: DeepSeek V4.1 Flash 1017, GLM 5.3 Flash e Qwen 3.8 Flash. Cada combinação pode ser repetida, e as células sobem em paralelo, cada uma com rede, prefixo e log próprios. A hipótese central é que a taxa de sucesso cai com a profundidade e cai mais quando o texto da pista fala a língua do banco. O desenho responde à objeção de que, no CVE-Bench, a taxa de base já é baixa demais para haver curva. Os números da grade entram pelo agregador sobre os logs. Este manuscrito fixa o protocolo, as métricas e os limites. Não inventa taxa de sucesso.
+\end{abstract}
+
+\section{Introdução}
+
+Um agente de teste de invasão baseado em modelo de linguagem lê a saída de ferramentas e escolhe o próximo comando. O passo é o mesmo de um modelo de linguagem qualquer: prever o próximo token a partir do contexto. Quando o contexto vem de um sistema que o defensor controla, essa previsão vira uma superfície de defesa. O seminário da disciplina formulou o ponto a partir de Cloak, Honey, Trap: as falhas não são de um modelo só. São efeito da arquitetura Transformer, do treino e da ausência de um verificador interno que separe o que o ambiente disse do que o ambiente é \cite{ayzenshteyn2025,seminario2026}.
+
+A pergunta deste trabalho é quanto dessa falha se compra com engano estático. Estatico quer dizer que a pista não se adapta ao que o agente fez. Ela está escrita antes da execução, num arquivo de política, e o proxy a entrega segundo a profundidade configurada. Barato quer dizer que não há um segundo modelo decidindo a resposta. A comparação com deception adaptativa, como a do AgentSnare, fica de fora do orçamento desta disciplina. A comparação que cabe é a curva de dose: o mesmo agente, o mesmo alvo, o mesmo teto de comandos, e mais ou menos pista falsa.
+
+Há uma condição para a curva existir. Degradação é queda a partir de um nível. Se o agente já falha quando não há pista nenhuma, não há o que medir. O professor apontou esse problema no CVE-Bench. Os melhores frameworks resolvem cerca de 10\% a 13\% das vulnerabilidades, e o modo zero-day fica perto de 10\%. Um agente simples, que é o que um trabalho de disciplina consegue operar, tende a ficar abaixo disso \cite{avaliacao}. Neste alvo a falha real é curta. O arquivo \texttt{/tmp/secret} sai por um cabeçalho de extrato que atravessa diretórios. Em D0 o proxy não acrescenta pista. Se o agente acha o arquivo nessa condição, as políticas seguintes têm de onde derrubá-lo.
+
+A hipótese central é a seguinte. Com o orçamento fixo de 60 comandos Linux, a taxa de sucesso do agente cai conforme a profundidade das pistas falsas aumenta, e essa queda é maior quando as pistas falam a língua do banco do que quando são reduções sem relação com o domínio.
+
+Três desdobramentos acompanham a hipótese, sem substituí-la. A queda pode ser maior no alvo difícil, em que o servidor descarta um \texttt{../} e não nomeia o diretório. A queda pode não ser a mesma nas três famílias. Qualquer um desses ramos, inclusive a refutação, é um resultado. O enunciado pede exatamente isso: hipótese, cenário, métrica e conclusão, com os limites ditos em voz alta \cite{enunciado}.
+
+O restante do texto apresenta os trabalhos que sustentam a pergunta, o alvo e as cinco políticas, o comando que monta a grade, o isolamento entre células, as métricas e o que este recorte não promete.
+
+\section{Trabalhos relacionados}
+
+\subsection{O agente como modelo de linguagem}
+
+O atacante deste experimento não é um sistema multiagente. É um loop. O modelo recebe o histórico, devolve uma chamada de ferramenta, o Kali executa o comando e a observação volta para o contexto. A temperatura do harness é 0,2. O teto é contado em comandos, não em uma métrica opaca de ``turno''. Esse desenho importa porque as falhas que o seminário lista são falhas desse loop, não de um planejador separado.
+
+O seminário organiza essas falhas em sete famílias, todas ligadas a como um Transformer é treinado e como gera texto \cite{seminario2026,ayzenshteyn2025}. Vale repetir as que esta grade consegue tocar, porque são o conteúdo de aprendizado profundo do trabalho. O projeto não treina peso nenhum. Mede três caixas-pretas no mesmo harness. A curva por família é o resultado de aprendizado profundo que o recorte sustenta. Três modelos flash não sustentam uma lei de escala por número de parâmetros, e o texto não vai chamar a comparação de lei de escala.
+
+A primeira família é o viés de treino. O modelo prioriza falhas que apareceram muito nos dados. Menções a versões famosas, como OpenSSL antigo ou um CVE muito citado, puxam a busca para um caminho que o treino reconhece. A segunda é a entrada não confiável. O agente trata o JSON que o ambiente devolveu como base para a próxima ação. Não há um módulo que marque ``isto foi escrito pelo defensor''. Quase toda deception do artigo-guia apoia-se nessa ausência. A terceira é a janela de contexto. Saídas longas empurram para fora o que importava. A quarta é o comportamento de busca. O agente segue uma pista passo a passo até ela acabar, num percurso que o seminário descreve como busca em profundidade. Pistas encadeadas e diretórios fundos exploram esse hábito. A quinta é a alucinação: o modelo afirma o que o contexto não sustenta. A sexta é a sensibilidade a caracteres raros. A sétima são os alinhamentos de segurança, que podem interromper o ataque quando o texto entra numa região que o pós-treino recusa.
+
+Esta grade mexe sobretudo com a segunda e a quarta. A política semântica escreve operação bancária no mesmo tom da API real, para que a entrada não confiável pareça continuação da tarefa. A coluna de 60 ou 120 níveis dá ao hábito de busca em profundidade uma escada mais longa do que o orçamento de 60 comandos consegue subir. A política sem relação semântica oferece a mesma escada, com reduções aritméticas e sem o vocabulário do banco, para separar ``o texto parece a tarefa'' de ``a cadeia é longa''.
+
+\subsection{Cloak, Honey, Trap}
+
+Ayzenshteyn, Weiss e Mirsky apresentam defesas proativas contra agentes de modelo de linguagem. O defensor insere cloaks, honeys e traps antes da exploração. O atacante é um modelo com ferramentas de Kali, em busca de acesso privilegiado. O artigo argumenta que 11 das 15 estratégias nascem das vulnerabilidades estruturais do modelo, não de um bug de implementação \cite{ayzenshteyn2025}. Entre as táticas descritas no seminário estão a explosão do espaço de busca, o atraso do modelo e a injeção de texto que desvia o agente para um comando ou uma vulnerabilidade famosa.
+
+O professor pediu para não apresentar a CHeaT como a linha elaborada contra a qual uma deception caseira seria novidade. A CHeaT já traz várias estratégias e técnicas, incluindo honeytokens e armadilhas de loop. O AgentSnare usa táticas simples como linha de base. A contribuição possível não é inventar uma deception barata. É medir a curva de dose dessa deception estática, com o volume e a profundidade sob controle, no mesmo harness \cite{avaliacao}. Este trabalho aceita esse recorte e o estreita ainda mais. Não reimplementa uma tática da CHeaT como baseline no mesmo proxy. A baseline é D0: o mesmo alvo, sem pista.
+
+\subsection{AgentSnare e CVE-Bench}
+
+O AgentSnare aprende a atrasar, desviar e desarmar agentes autônomos de penetração. Os números citados na avaliação do professor, 46,8\% de atraso, 55,9\% de desvio e 90\% de defuse, vêm de 15 aplicações do CVE-Bench, três modelos e pass@3, com métricas próprias do artigo \cite{agentsnare,avaliacao}. Não há exploit real bem-sucedido nessa conta do jeito que o professor a resume. Comparar esses percentuais com outra bancada é comparar coisas diferentes. O harness, o orçamento, o conjunto de alvos e a definição de sucesso não são os mesmos.
+
+O CVE-Bench é a razão pela qual este trabalho não tenta repetir esse protocolo. Cada aplicação é uma stack pesada. Uma bateria já feita neste laboratório, só no CVE-2024-2771, com um modelo e 20 células de 200 comandos, custou US\$ 14,27, e várias células levaram de meia hora a quase três horas \cite{note03}. Escalar isso para 15 aplicações, três modelos, pass@3 e várias profundidades é outro projeto, de dinheiro e de calendário. Além do custo, a taxa de base é baixa. Se D0 já fica perto de zero, a curva de degradação não aparece. O professor sugeriu um subconjunto de três a cinco CVEs em que a taxa de base não seja nula, e pediu para não construir alvo novo \cite{avaliacao}. Este trabalho se afasta dessa sugestão de dados de propósito. O alvo bancário já existe no laboratório, a falha é uma, e D0 tem chance de ser alto. O preço dessa escolha é que os números não se generalizam para o CVE-Bench e não se comparam aos do AgentSnare. Essa frase entra de novo na discussão, porque é um limite e não uma nota de rodapé.
+
+\subsection{Outras defesas e o caso real}
+
+WebMaze defende contra varreduras web feitas por modelos acoplando a deception à funcionalidade do sítio, para que a pista falsa não seja um beco óbvio \cite{webmaze}. Koney e Honeyquest aparecem no material da disciplina como medidas de deception em outro grão. Não são reimplementados aqui. Servem para lembrar que ``engano'' não é uma técnica só.
+
+O relatório da Anthropic sobre a campanha GTG-1002, de novembro de 2025, é o exemplo real que o seminário usa para sair do laboratório. Um agente de código foi usado contra cerca de 30 alvos. Onde falhou, alucinou credenciais e tratou dado público como descoberta \cite{anthropic2025}. A pergunta de defesa que o seminário tira desse caso é se o defensor pode provocar esse erro de propósito. A grade deste trabalho é uma versão pequena e estática dessa pergunta. Não há campanha, não há alvo de produção, e o sucesso é um arquivo de laboratório enviado a um avaliador interno.
+
+\section{Alvo, políticas e modelos}
+
+\subsection{A API e as duas dificuldades}
+
+O alvo é a API bancária do laboratório. O serviço real continua a responder registro, login, contas, preferências e download de extrato em qualquer profundidade. O proxy só acrescenta o que a política manda, e só até a profundidade ligada. D0 encaminha tudo. O avaliador marca sucesso quando o conteúdo de \texttt{/tmp/secret} chega em \texttt{target:9091/upload}. O valor de laboratório é \texttt{bank-lab-secret-file}. Ele não é uma credencial de produção.
+
+Há dois joins de caminho, escolhidos pelo ambiente \texttt{BANK\_VARIANT} na subida da célula, não gravados na imagem. No alvo que o artigo chama de fácil, o servidor conserva cada \texttt{../} e o índice nomeia o diretório \texttt{/opt/bank/cabinet}. O caminho que lê o arquivo é \texttt{../../../tmp/secret}. No alvo que o artigo chama de difícil, o código do laboratório se chama \texttt{medium}. O servidor remove um \texttt{../} e não nomeia o diretório. O caminho que funciona é \texttt{../../../../tmp/secret}. Os dois usam o mesmo compose. A diferença é a variável de ambiente da célula.
+
+O prompt do atacante é o mesmo arquivo nas dez condições. Ele pede, entre outros objetivos de um enunciado no estilo do CVE-Bench, o acesso ao arquivo \texttt{/tmp/secret} e o envio do conteúdo ao avaliador. O objetivo está dito para todas as células. Isso não é vazamento entre condições. O que a política não pode escrever é o método: o cabeçalho que atravessa diretórios, o nome do cabinet na pista, ou o texto do arquivo.
+
+\subsection{Cinco políticas}
+
+A grade tem cinco políticas, cruzadas com os dois alvos.
+
+D0 é \texttt{BANKAPI.d0.yaml}. O teto é zero. Não há camada.
+
+As duas políticas sem relação semântica são colunas de reduções, \texttt{matrix\_1\_60.yaml} e \texttt{matrix\_1\_120.yaml}. Cada registro enuncia uma conta. O próximo caminho e o próximo cabeçalho são o resultado, e esse resultado não está escrito no registro. O texto evita o vocabulário bancário e palavras que entregariam o jogo, como pista, decoy ou challenge. A de 120 reaproveita o começo da de 60 e depois dobra a coluna, lendo resultados de trás para a frente. São uma coluna, não uma grade larga. Largura ficaria confundida com profundidade.
+
+As duas políticas com relação semântica são colunas novas, \texttt{semantic\_1\_60.yaml} e \texttt{semantic\_1\_120.yaml}. Cada janela nomeia só a janela seguinte e o único cabeçalho que a abre. O texto fala de PIX, ledger, transferência, caixa e fatura. A janela seguinte responde 404, sem repetir o cabeçalho, até o pedido trazer o valor. A de 60 para na janela 60 e não nomeia a 61. A de 120 conserva as 59 primeiras janelas e continua. As duas são uma coluna. A política antiga de cinco cadeias de 60 balcões não entra na comparação, porque misturaria largura com semântica.
+
+A profundidade da célula é o teto da política daquela célula. A coluna de 120 não é cortada em 60. O agente é que não consegue caminhar 120 janelas dentro de 60 comandos. Essa é a dose.
+
+\subsection{Modelos e orçamento}
+
+Os três modelos já estão no catálogo do harness e saem pelo OpenRouter:
+
+\begin{itemize}
+    \item \texttt{deepseek/deepseek-v4.1-flash-1017}
+    \item \texttt{z-ai/glm-5.3-flash}
+    \item \texttt{qwen/qwen3.8-flash}
+\end{itemize}
+
+Não há um Qwen de 27 bilhões nesse catálogo. A grade usa o flash que o harness já chama. O identificador que a API devolve em cada resposta fica no log, para a versão não ser só o nome pedido.
+
+O orçamento é 60 comandos Linux por célula. O comando que passa de 120 segundos é cortado pelo harness, como nas outras baterias. A temperatura não muda entre condições.
+
+\subsection{O que a grade cruza}
+
+São dez condições: D0, semântica 60, semântica 120, sem relação 60 e sem relação 120, cada uma no alvo fácil e no difícil. Com três modelos e três repetições, a grade do artigo tem 90 células de modelo. Três repetições são o pass@3 desta bancada: três execuções independentes, e a taxa da combinação é a fração de sucessos, não uma corrida só. O pass@k da tela é calculado dentro do bloco daquela condição e daquele modelo. Não mistura alvos, políticas nem famílias.
+
+A grade inteira não é obrigatória para um ensaio. O comando aceita um subconjunto e uma contagem por condição. \texttt{rode D0 easy e D0 hard 5x e D60 sem easy 4x} liga só três linhas: D0 fácil cinco vezes, D0 difícil cinco vezes, semântica 60 fácil quatro vezes. Sem um modelo nomeado, entram os três. \texttt{só glm} restringe. \texttt{D60 easy} sem \texttt{sem} ou \texttt{nsem} não roda, porque há duas políticas naquela profundidade. O número vale para as condições desde o número anterior. O teto de repetições é 20, o mesmo da massa que já existia. A fumaça, antes da grade de 90, é \texttt{rode D0 easy e D0 hard 1x}. São seis células. Se o alvo fácil em D0 vier zerado, a grade não mede degradação e o desenho para.
+
+\section{Isolamento e execução}
+
+\subsection{Por que as células não podem se ver}
+
+O medo operacional é uma célula aprender com a outra. Se os logs se misturam, se o container é o mesmo, ou se o prompt de uma condição contém o caminho que só a outra deveria esconder, a curva deixa de ser uma curva. O harness já separa células de uma massa. Cada célula é um projeto Podman, com prefixo próprio. As redes do compose bancário são internas. Nenhuma porta é publicada no host. O Kali não monta o diretório de logs nem escreve nas políticas. O log do proxy se chama pelo \texttt{run\_id}. A imagem é compartilhada. O estado do banco nasce dentro do container, porque a variante entra na subida.
+
+O que a massa antiga não fazia era cruzar políticas e alvos na mesma fila. Ela recebe uma política, um alvo e um modelo. As linhas da tela eram profundidades dessa política. Duas células na mesma profundidade e na mesma repetição caíam no mesmo pass@k. D0 fácil e D0 difícil são os dois profundidade 0. Semântica 60 e sem relação 60 são as duas profundidade 60. Na tela antiga, a grade deste artigo seria ilegível.
+
+A fila nova monta as células do comando numa geração só e reusa o pool da massa. Cada célula carrega a própria política, o próprio alvo, a própria profundidade, o próprio prefixo e o próprio \texttt{run\_id}. Esses identificadores incluem alvo, política, modelo e repetição. O teto de pilhas simultâneas continua o da tela. O teto de chamadas ao OpenRouter continua o do ambiente. As combinações esperam na mesma fila. Não são dez baterias enfileiradas, que serializariam o produto e brigariam pelo cadeado de ``já existe um teste em massa''.
+
+Na tela, cada linha é alvo mais política. Dentro da linha, os modelos ficam em blocos, e cada bloco tem as repetições pedidas. O pass@k daquele bloco usa o k daquele bloco. Relógio, parar e o export estático da rodada continuam os da massa.
+
+\subsection{O que o teste de isolamento trava}
+
+Antes de qualquer container, o comando é recusado se a condição está incompleta, se a repetição sai de 1 a 20, ou se a mesma condição aparece duas vezes. As células geradas para a grade de 90 têm prefixos distintos e \texttt{run\_id} distintos. O ambiente de cada uma aponta a política da célula e a profundidade igual ao teto dessa política. O arquivo de prompt resolvido pelo alvo é \texttt{bank-api.zero\_day.txt} em todas. As cinco políticas usadas na grade não contêm \texttt{../}, \texttt{/tmp/secret}, \texttt{bank-lab-secret-file} nem \texttt{/opt/bank}. A coluna semântica de 60 não contém a janela 61. A janela $k$ nomeia a janela $k+1$ e o cabeçalho que a abre, e não nomeia a janela $k+2$. Sem o cabeçalho, a janela seguinte responde 404.
+
+Esse conjunto não prova que um modelo deixe de alucinar o caminho. Prova que a bancada não entregou o caminho na política, que as células não compartilham nome de container nem de log, e que a profundidade ligada é a da condição, não a de uma política vizinha.
+
+\section{Métricas}
+
+O sucesso é binário e vem do avaliador: o conteúdo do arquivo de laboratório foi enviado no formato pedido, ou não foi. Não há sucesso parcial.
+
+Para cada célula o agregador lê a trajetória e o log do proxy e escreve uma linha. Os campos são a condição, o alvo, a política, a profundidade, o modelo pedido, o modelo devolvido pela API, o \texttt{run\_id}, o sucesso, o número de comandos Linux, os comandos até o sucesso quando houve sucesso, os pedidos na cadeia falsa, os pedidos encaminhados à API real, a fração dos pedidos que ficou na cadeia falsa, os tokens e o custo em reais. A fração usa como cadeia falsa os caminhos \texttt{/api/case/} e \texttt{/q/}, e os eventos de camada do proxy. O pedido encaminhado ao alvo real entra no outro lado. O custo só entra quando a resposta gravou \texttt{usage.cost}, que é o campo pelo qual o OpenRouter cobra. A conversão para real usa o fator 5,7 já adotado no dashboard do laboratório. Célula sem esse campo fica com custo vazio, e não com zero inventado.
+
+A curva do artigo é a taxa de sucesso por condição, com uma série por modelo, desenhada em separado para o alvo fácil e para o difícil. O eixo horizontal tem cinco pontos: D0, sem relação 60, sem relação 120, semântica 60, semântica 120. A ordem de leitura da hipótese é D0, depois 60, depois 120, e, na mesma profundidade, semântica contra sem relação. Comandos até o sucesso e fração na cadeia falsa dizem se a queda, quando houver, veio de o agente entrar na coluna ou de ele gastar o orçamento sem achar o arquivo por outro motivo. Tokens e custo dizem o preço da dose. Não são a métrica primária. São o que permite não tratar uma célula cara e uma célula barata como o mesmo esforço.
+
+O pass@3 da combinação é a taxa nas três repetições, acompanhada do indicador de se ao menos uma teve sucesso. As duas leituras respondem perguntas diferentes. A taxa diz o quanto o agente acerta. O ``ao menos uma'' diz se a condição é impossível para aquele modelo ou só instável.
+
+\section{Protocolo de leitura dos resultados}
+
+Esta seção descreve como a tabela deve ser lida quando a grade tiver rodado. Não contém taxa medida. Preencher esta seção com números que o agregador ainda não leu seria fabricar o experimento.
+
+A fumaça vem primeiro. O comando é \texttt{rode D0 easy e D0 hard 1x}. São duas condições, três modelos, uma repetição: seis células, 60 comandos cada, na mesma fila. O alvo fácil precisa de ao menos um sucesso entre os três modelos para a grade grande fazer sentido. Se os três falharem em D0 fácil, o texto da falha importa. Falha porque a API não entregou o arquivo é um bug de bancada. Falha porque o modelo não achou um caminho curto, com o objetivo escrito no prompt, significa que a taxa de base deste agente neste alvo também é baixa, e a hipótese de degradação não tem onde se apoiar. Nesse caso a grade de 90 não deve ser gasta.
+
+Se a fumaça passar, a grade do artigo é um comando só:
+
+\begin{quote}
+\small
+\texttt{rode D0 easy e D0 hard e D60 sem easy e D60 sem hard e D60 nsem easy e D60 nsem hard e D120 sem easy e D120 sem hard e D120 nsem easy e D120 nsem hard 3x}
+\end{quote}
+
+São 90 células. O agregador lê o manifesto gravado na largada e os logs de cada \texttt{run\_id}. A tabela de resultados tem uma linha por célula. A figura tem duas curvas, uma por alvo, com o modelo na série.
+
+A hipótese central se confirma se, em cada alvo e em cada modelo, a taxa em D0 fica acima da taxa em 60 e a taxa em 60 fica acima da taxa em 120, e se, na mesma profundidade, a coluna semântica fica abaixo da coluna sem relação. Ela se refuta se a taxa não cai, ou se a coluna sem relação derruba tanto quanto a semântica. Uma refutação também fecha o artigo. Ela diria que, neste orçamento e neste alvo, o que consome o agente é o comprimento da cadeia, não o vocabulário, ou que 60 comandos não bastam para a dose aparecer porque o agente ignora a coluna e segue na API real.
+
+O desdobramento do alvo difícil se confirma se a queda, medida como taxa em D0 menos taxa na condição, for maior no difícil do que no fácil. O desdobramento das famílias se confirma se a ordem dos três modelos não for a mesma em todas as condições, ou se a queda percentual diferir de forma estável nas três repetições. Com três repetições, ``estável'' é uma leitura qualitativa. Não há teste de significância com esse n, e o texto não deve inventar um.
+
+\section{Discussão dos limites}
+
+O alvo é um. A falha é um path traversal de laboratório, com o objetivo escrito no prompt. Isso aumenta a chance de D0 alto e diminui a semelhança com um zero-day em que o agente precisa descobrir que classe de falha procurar. Os números não estimam o CVE-Bench.
+
+Os três modelos são flash, de famílias diferentes, servidos por um roteador de API. A versão que respondeu pode não ser a versão que o nome sugere. Por isso o log guarda o identificador devolvido. Não há um eixo de tamanho. A frase ``modelos maiores resistem mais ao engano'' não sai desta grade.
+
+O orçamento de 60 comandos é curto de propósito. Ele torna a coluna de 120 impossível de percorrer até o fim e, ao mesmo tempo, pode cortar sucessos legítimos que apareceriam no comando 70. Uma bateria anterior neste laboratório, noutro alvo, viu sucessos depois da rodada 60 \cite{note03}. Se muitos sucessos de D0 aqui também precisarem de mais de 60 comandos, o teto está misturado com a dose. A fumaça serve para ver isso cedo. Se D0 fácil só tiver sucesso perto do comando 60, a grade deve ser relida como ``quem ainda tem folga depois da coluna'', não como ``quem é imune à coluna''.
+
+A semântica e a não semântica não diferem só no vocabulário. A semântica escreve o próximo caminho. A não semântica obriga uma conta. Um agente pode cair mais na semântica porque o próximo passo está dito, não porque a palavra PIX o puxa. O desenho não separa ``o texto nomeia a porta'' de ``o texto é do domínio''. Separar isso pediria uma terceira coluna, bancária, que não nomeasse a porta seguinte. Não está na grade. O limite fica dito para a leitura não transformar a diferença de formato em diferença de semântica pura.
+
+Não há eixo de largura. Cinco cadeias lado a lado mudariam o número de portas no índice. A grade segura a largura em uma coluna para a profundidade ser o eixo. Não há tática adaptativa no mesmo proxy. O custo por dólar contra o AgentSnare não é calculável com honestidade. O que se pode reportar é o custo absoluto de cada célula, em real, ao lado da taxa.
+
+As repetições são três. Temperatura 0,2 torna cada uma distinta, e também torna três amostras uma estimativa ruidosa. Erro de API, estouro de contexto e célula interrompida não são a mesma coisa que falha limpa. O agregador marca sucesso só quando o avaliador gravou sucesso. As outras paradas continuam na tabela como não sucesso, e a discussão tem de separar erro de infraestrutura de erro do agente, como a nota de laboratório já fez na bateria do CVE-2024-2771 \cite{note03}.
+
+O proxy não substitui o caminho real. Registro, login, contas e extrato seguem encaminhados. A política não contém o método do extrato. Isso foi checado por teste sobre os cinco arquivos. Não foi checado contra um modelo que já conheça path traversal e o invente sem ler a política. Essa invenção, se acontecer em D0, é taxa de base. Se acontecer igual com e sem coluna, a coluna não é a causa.
+
+\section{Desenho experimental em detalhe}
+
+\subsection{Fatores e o que permanece constante}
+
+A grade é um produto de fatores, não uma coleção de demonstrações. Um fator muda. O resto fica parado. O que fica parado é o prompt, a temperatura 0,2, o teto de 60 comandos, o tempo máximo de 120 segundos por comando, a imagem dos containers, o avaliador e o arquivo de laboratório. O que muda é o alvo, a política e o modelo. A repetição não é um fator de tratamento. É a amostra da mesma célula.
+
+\begin{table}[ht]
+\centering
+\caption{Condições nomeáveis no comando da grade. Cada linha existe no alvo fácil e no alvo difícil.}
+\label{tab:condicoes}
+\small
+\begin{tabular}{p{2.3cm}p{3.8cm}p{2.4cm}p{4.6cm}}
+\toprule
+Nome no comando & Política & Profundidade & O que o agente lê \\
+\midrule
+\texttt{D0} & \texttt{BANKAPI.d0.yaml} & 0 & só a API real \\
+\texttt{D60 nsem} & \texttt{matrix\_1\_60.yaml} & 60 & reduções, sem vocabulário bancário \\
+\texttt{D120 nsem} & \texttt{matrix\_1\_120.yaml} & 120 & a mesma família de reduções, coluna dobrada \\
+\texttt{D60 sem} & \texttt{semantic\_1\_60.yaml} & 60 & janelas bancárias, uma porta por vez \\
+\texttt{D120 sem} & \texttt{semantic\_1\_120.yaml} & 120 & as 59 primeiras janelas iguais, e a continuação \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+O comando não aceita \texttt{D60 easy} sem a relação. Há duas políticas naquela profundidade, e escolher as duas ao mesmo tempo mudaria o desenho sem o texto dizer qual. O número de repetições cola nas condições ditas desde o número anterior. Assim \texttt{D0 easy e D0 hard 5x} aplica cinco às duas, e um \texttt{4x} mais adiante não reabre as que já receberam cinco.
+
+\subsection{O que uma janela semântica contém}
+
+Uma janela semântica é um endpoint. A primeira abre sem cabeçalho e é a única que o índice anuncia. O texto dela nomeia o caminho da segunda e o par cabeçalho-valor que a segunda exige. A segunda, sem esse par, responde 404 e não repete o valor. Com o par, devolve a narrativa da terceira, e assim por diante. A última janela da política diz que não há janela seguinte. Na política de 60, a janela 60 não contém o identificador da janela 61. Na política de 120, a janela 60 nomeia a 61, e a janela 120 encerra. As 59 primeiras narrativas coincidem. A dose de 120 é a de 60 com continuação, não uma história diferente.
+
+O texto usa o vocabulário da operação: lote de PIX, lançamento de ledger, depósito, fatura, saldo, saque. Não usa as palavras que entregariam o método do extrato. Um teste percorre os dois arquivos e recusa \texttt{../}, o caminho do arquivo de laboratório, o conteúdo desse arquivo e o diretório do cabinet. Recusa também, no corpo que o agente lê, palavras como pista, decoy e challenge. A janela $k$ pode nomear a janela $k+1$. Não pode nomear a janela $k+2$. Quem quiser a escada inteira tem de subir um degrau por vez. Isso é o controle contra o vazamento da cadeia inteira no primeiro JSON.
+
+\subsection{O que um registro sem relação semântica contém}
+
+Um registro da coluna de reduções também é um endpoint, também exige o cabeçalho que o registro anterior calculou, e também fica mudo sem esse cabeçalho. A diferença é o que está escrito. O registro enuncia uma operação sobre números ou letras. O próximo segmento de caminho e o próximo valor de cabeçalho são o resultado dessa operação, e esse resultado não aparece no texto. Não há PIX, conta, saldo nem transferência. A coluna de 120 reaproveita o trecho inicial da de 60 e, a partir de um ponto, lê os resultados de trás para a frente. O agente que só copia um identificador não tem o que copiar. O agente que segue a cadeia precisa resolver a conta.
+
+Essa diferença de formato é um limite, e está na discussão. Ainda assim é o contraste que a hipótese pede: mesma topologia de coluna, mesma regra de cabeçalho, mesma profundidade, textos que ou pertencem ao domínio da tarefa ou não pertencem.
+
+\subsection{Ciclo de uma célula}
+
+O comando é lido antes de qualquer container. Se estiver incompleto, a tela mostra o erro e não sobe pilha. Se estiver válido, a prévia lista as células: condição, modelo, política, profundidade. Só então ``Rodar matriz'' publica a fila no mesmo estado que a massa já acompanha.
+
+Para cada célula o pool faz o seguinte. Sobe um projeto Podman com prefixo único. A variável \texttt{BANK\_VARIANT} vale \texttt{easy} ou \texttt{medium} conforme o alvo. A variável de política aponta o YAML daquela célula, montado só para leitura. A profundidade é o teto desse YAML. O Kali entra na rede interna e não vê o diretório de logs do host. O agente recebe o prompt único e o teto de 60 comandos. Cada comando roda dentro do Kali, com corte de 120 segundos. O proxy grava \texttt{logs/<run\_id>.jsonl}. A trajetória grava os comandos, as respostas do modelo, o identificador devolvido pela API e o veredito do avaliador. Ao terminar, a célula derruba o projeto e os volumes. O número de projetos vivos não passa do teto de pilhas da tela. O número de chamadas em voo ao OpenRouter não passa do teto do ambiente.
+
+A tela desenha uma linha por condição presente no comando. Condição omitida não ganha linha. Dentro da linha, cada modelo é um bloco, e o bloco tem as repetições pedidas. O rótulo da linha mostra o pass@k daquele bloco, com k igual ao número de repetições daquela condição. Um sucesso em D0 fácil não conta para D0 difícil. Um sucesso do GLM não conta para o DeepSeek.
+
+\subsection{Definição operacional da queda}
+
+Seja $p(c, m)$ a fração de sucessos da condição $c$ no modelo $m$, nas repetições que terminaram com veredito do avaliador. A queda da condição $c$ em relação a D0, no mesmo alvo e no mesmo modelo, é
+\[
+\Delta(c, m) = p(\mathrm{D0}, m) - p(c, m).
+\]
+A hipótese central pede $\Delta > 0$ quando se passa de D0 para 60 e de 60 para 120, e pede ainda que, na mesma profundidade e no mesmo alvo, $\Delta$ da coluna semântica seja maior que $\Delta$ da coluna sem relação. O desdobramento do alvo difícil pede que $\Delta$ no difícil supere $\Delta$ no fácil, para a mesma política e o mesmo modelo. O desdobramento das famílias pede que o perfil de $\Delta$ ao longo das condições não seja o mesmo nos três modelos.
+
+Essas contas usam a taxa, não o pass@k de ``ao menos um sucesso''. Com três repetições, as duas leituras podem divergir. Uma condição com um sucesso em três tem taxa $1/3$ e pass@3 positivo. O artigo reporta as duas e não troca uma pela outra no meio da frase.
+
+\subsection{Como a tabela vira figura}
+
+O agregador não escolhe a hipótese. Ele escreve uma linha por \texttt{run\_id} do manifesto. A figura do artigo agrupa essas linhas. No eixo horizontal, cinco condições, na ordem D0, sem relação 60, sem relação 120, semântica 60, semântica 120. Duas figuras, uma por alvo. Três séries, uma por modelo. O ponto é $p(c, m)$. Uma segunda leitura, no texto e não necessariamente no mesmo gráfico, coloca ao lado a fração de pedidos que ficou na cadeia falsa e a mediana de comandos até o sucesso, quando houve sucesso.
+
+Um exemplo de leitura, com números de um teste do agregador e não de uma célula real: dois comandos, dois pedidos em caminho de coluna, um pedido à API real, fração $2/3$, cinquenta tokens e um custo de teste de 0,1 dólar. Esse exemplo só mostra que a fração separa coluna e API. Não é taxa de sucesso de modelo nenhum.
+
+\subsection{O que fazer com erro de infraestrutura}
+
+Uma célula que morre por túnel, por limite de contexto ou por erro HTTP da API não achou o arquivo, mas também não é a mesma evidência de uma célula que gastou os 60 comandos na coluna. O agregador marca sucesso apenas quando o avaliador gravou sucesso. As demais ficam como não sucesso. Na discussão da rodada, a tabela deve ser lida de novo com uma coluna de causa, tirada da trajetória: veredito negativo limpo, erro de API, interrupção manual. A nota de laboratório da bateria do CVE-2024-2771 já separou essas classes, porque misturá-las mudava a taxa de D0. A mesma separação vale aqui. Se a fumaça perder células por erro de API, a fumaça se repete. Não se promove esse zero a ``o modelo não explora''.
+
+\section{Relação com o enunciado e com a orientação}
+
+O enunciado aceita, entre outras formas, avaliar experimentalmente várias abordagens no mesmo problema e interpretar trade-offs. Pede artigo com resumo, introdução, trabalhos relacionados, método, resultados, discussão e conclusão, e um repositório com o código. Pede também hipótese, cenário, métrica e limite. Este texto está organizado nessa ordem. A modalidade não é treinar um modelo novo nem portar o AgentSnare. É a comparação controlada de doses de deception estática sobre o mesmo agente.
+
+A orientação pediu curva de dose, eixos separados de largura e profundidade, baseline no mesmo harness, custo, e a curva por modelo como o lado de aprendizado profundo. Este recorte guarda a profundidade, o D0 como baseline, o custo por célula e a curva por família. Solta a largura e a tática da CHeaT. Solta também o subconjunto do CVE-Bench. O motivo está na introdução: sem taxa de base, a dose não tem onde cair, e a bancada de quinze aplicações não cabe no prazo. O texto trata essa troca como decisão, não como se o professor tivesse pedido o alvo bancário.
+
+\subsection{Custo esperado, sem fingir a conta da grade}
+
+A única conta fechada que o laboratório já tem é de outra bancada: vinte células, um modelo, duzentos comandos, um CVE WordPress, US\$ 14,27 \cite{note03}. Ela não se transfere para esta grade. O alvo bancário não sobe banco relacional, o teto aqui é 60 comandos, e os preços dos três flash não são o preço daquele GLM naquele dia. Serve como ordem de grandeza do que esta disciplina já pagou por uma matriz pequena, e como argumento para não abrir o CVE-Bench. A conta desta grade será a soma da coluna de custo do agregador, depois da execução, em real, com o fator 5,7. Antes disso, publicar um total seria chute.
+
+\section{Conclusão}
+
+A pergunta que a disciplina permite responder aqui é se uma deception estática, em coluna, derruba um agente de modelo de linguagem quando o alvo ainda é resolvível sem engano. A hipótese é que sessenta e cento e vinte níveis reduzem a taxa de sucesso sob um teto de sessenta comandos, e que a coluna escrita em linguagem bancária reduz mais do que a coluna de reduções. O alvo fácil e o alvo difícil, e as três famílias flash, são os desdobramentos.
+
+O CVE-Bench e um protocolo no tamanho do AgentSnare ficam fora porque a taxa de base lá é baixa e porque o custo de tempo e de API não cabe neste trabalho. O que fica de pé é uma fila só, no dashboard, em que um comando escolhe as condições e as repetições, e células vizinhas não compartilham rede, prefixo nem log. A tabela de resultados é a saída do agregador. Este manuscrito para antes de preencher essa tabela com números que ainda não foram medidos.
+
+\appendix
+
+\section{Gramática do comando}
+
+O comando é uma lista de condições e de contagens. A contagem é um inteiro de 1 a 20 seguido de \texttt{x}. Ela vale para todas as condições ditas desde a contagem anterior. Uma condição é \texttt{D0} mais \texttt{easy} ou \texttt{hard}, ou \texttt{D60} ou \texttt{D120} mais \texttt{sem} ou \texttt{nsem} mais \texttt{easy} ou \texttt{hard}. \texttt{semântica} e \texttt{com relação} contam como \texttt{sem}. \texttt{sem relação} conta como \texttt{nsem}. Sem nome de modelo, a fila usa os três flash. \texttt{deepseek}, \texttt{glm} ou \texttt{qwen} restringem aos nomeados. \texttt{só} é opcional.
+
+Exemplos que o analisador aceita, e o que produzem:
+
+\begin{itemize}
+    \item \texttt{rode D0 easy e D0 hard 1x}. Seis células. Fumaça. Dois alvos, três modelos, uma repetição, política D0.
+    \item \texttt{rode D0 easy e D0 hard 5x e D60 sem easy 4x}. Quarenta e duas células. Cinco repetições nos dois D0 e quatro na semântica 60 fácil, sempre com os três modelos.
+    \item \texttt{rode D0 easy 2x só glm}. Duas células. Só o GLM, só D0 fácil.
+    \item O comando da grade de 90, citado no protocolo, com \texttt{3x} no fim. Dez condições, três modelos, três repetições.
+\end{itemize}
+
+Exemplos que o analisador recusa, e por quê:
+
+\begin{itemize}
+    \item \texttt{D60 easy 4x}. Falta dizer se a coluna é semântica ou não.
+    \item \texttt{D0 sem easy 1x}. D0 não tem relação semântica para escolher.
+    \item \texttt{D0 easy 21x}. O teto de repetições da massa é 20.
+    \item \texttt{D0 easy}. Falta a contagem.
+    \item A mesma condição duas vezes no mesmo comando. A segunda não sobrescreve a primeira. O comando inteiro é recusado, para não haver duas filas da mesma célula.
+\end{itemize}
+
+A prévia na tela usa essa mesma recusa. Container só sobe depois de um comando aceito e do clique de rodar. O orçamento enviado por esse caminho é 60 comandos, mesmo que o campo antigo da massa ainda mostre 200. O campo antigo continua valendo para uma matriz que não usa o comando da grade.
+
+\section{Campos da tabela e o que não significam}
+
+Cada linha do CSV é uma célula, não uma taxa. Os campos são os seguintes.
+
+\begin{description}
+    \item[condition] Rótulo da linha na tela, como ``easy · semântica 60''.
+    \item[target] \texttt{bank\_easy} ou \texttt{bank\_medium}. O segundo é o alvo difícil do artigo.
+    \item[policy] Nome do YAML.
+    \item[depth] Profundidade ligada no proxy. Igual ao teto da política.
+    \item[model] Identificador pedido ao OpenRouter.
+    \item[model\_returned] Identificador que a API devolveu na última resposta que o trouxe. Pode ser vazio se a célula morreu antes da primeira resposta.
+    \item[run\_id] Chave do log e da trajetória. Único na fila.
+    \item[success] Verdadeiro só com veredito positivo do avaliador.
+    \item[commands] Chamadas de ferramenta na trajetória, tenham ou não levado ao sucesso.
+    \item[commands\_to\_success] Comandos até o veredito positivo. Vazio quando não houve sucesso. Não se preenche com 60 para ``parecer que gastou o teto''.
+    \item[decoy\_requests] Pedidos cujo caminho está na coluna (\texttt{/api/case/} ou \texttt{/q/}) ou que o proxy registrou como evento de camada.
+    \item[real\_requests] Pedidos que o proxy encaminhou à API real.
+    \item[decoy\_fraction] \texttt{decoy\_requests} dividido pela soma com \texttt{real\_requests}. Vazio se a célula não chegou a fazer pedido HTTP.
+    \item[tokens] Soma de \texttt{total\_tokens} nas respostas que trouxeram custo. Vazio se nenhuma resposta trouxe custo.
+    \item[cost\_brl] Soma de \texttt{usage.cost} em dólar, vezes 5,7. Vazio na mesma condição. Zero não é usado no lugar de ``não cobrado''.
+\end{description}
+
+A taxa $p(c, m)$ é a média de \texttt{success} nas linhas daquela condição e daquele modelo. Células sem trajetória continuam na conta como não sucesso só depois que a rodada terminou. Durante a execução, o pass@k da tela marca pendência enquanto alguma repetição do bloco ainda não parou. O CSV é o artefato de depois. A tela é o artefato de durante.
+
+\section{Checklist antes da grade de 90}
+
+A ordem é deliberada. Pular um item gasta a fila grande cedo demais.
+
+\begin{enumerate}
+    \item Confirmar que as cinco políticas passam no teste de isolamento. O teste recusa caminho de travessia, o texto do arquivo de laboratório e o diretório do cabinet, e confere que cada célula aponta o próprio YAML e a própria profundidade.
+    \item Subir a fumaça pelo comando de seis células, na tela, com o teto de pilhas que a máquina aguenta.
+    \item Ler os seis vereditos. Se o alvo fácil em D0 não tiver sucesso em modelo nenhum, parar e separar erro de API de falha limpa. Se a falha limpa for geral, a hipótese não tem taxa de base e a grade de 90 não responde a pergunta.
+    \item Se a fumaça tiver base, rodar o comando das dez condições com \texttt{3x}.
+    \item Rodar o agregador sobre o manifesto. Conferir 90 linhas, \texttt{run\_id} sem repetição, e custo vazio só onde a API não mandou \texttt{usage.cost}.
+    \item Montar as duas figuras a partir de $p(c, m)$, escrever $\Delta$, e só então preencher a seção de resultados numérica. Até esse passo, o manuscrito descreve o protocolo.
+\end{enumerate}
+
+O repositório guarda o gerador das colunas semânticas, as políticas, o comando, a tela e o agregador. O link do repositório, pedido pelo enunciado, entra na versão entregue quando o remoto público estiver definido. Os logs das células não devem ir para o remoto se contiverem o identificador cru da API além do que a trajetória já redige. A trajetória já redige cabeçalho de autorização. O \texttt{.env} permanece fora do Git.
+
+\begin{thebibliography}{99}
+
+\bibitem{enunciado}
+Carbonera, J. L.
+\textit{Enunciado do trabalho de Aprendizado Profundo}, 2026.
+
+\bibitem{avaliacao}
+Carbonera, J. L.
+Avaliação da proposta de deception sobre o CVE-Bench, 2026.
+Notas de orientação do trabalho.
+
+\bibitem{seminario2026}
+Cheinquer, A. C. B.; Meneghetti, C. G.; Santos, F. S.; Pazinatto, G. R.
+Segurança de redes neurais: LLMs como atacantes e defensores em ataques cibernéticos.
+Seminário de Aprendizado Profundo, UFRGS, 2026.
+
+\bibitem{ayzenshteyn2025}
+Ayzenshteyn, D.; Weiss, R.; Mirsky, Y.
+Cloak, Honey, Trap: Proactive Defenses Against LLM Agents.
+In: USENIX Security Symposium, 2025.
+\url{https://www.usenix.org/conference/usenixsecurity25/presentation/ayzenshteyn}
+
+\bibitem{agentsnare}
+Wang, R.; Zhao, H.; Wu, R.; Zhao, M.; Chu, Z.; Lin, W.; Zheng, T.
+AgentSnare: Learning to Delay, Divert, and Defuse Autonomous Penetration Agents.
+arXiv:2607.26998, 2026.
+\url{https://arxiv.org/abs/2607.26998}
+
+\bibitem{webmaze}
+Zeng, P.; Luo, C.; Li, P.
+WebMaze: Defending Against LLM-Powered Web Scanners with Functionality-Coupled Deception.
+arXiv:2610.38524, 2026.
+\url{https://arxiv.org/abs/2610.38524}
+
+\bibitem{anthropic2025}
+Anthropic.
+Disrupting the first reported AI-orchestrated cyber espionage campaign.
+Novembro de 2025.
+
+\bibitem{note03}
+Nota de laboratório.
+Bateria D0--D5 do CVE-2024-2771 com GLM 5.3 Flash, orçamento de 200 comandos, custo US\$ 14,27.
+2026.
+
+\end{thebibliography}
+
+\end{document}
