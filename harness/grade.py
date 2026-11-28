@@ -34,6 +34,14 @@ GRADE_COMMANDS = 60
 CATALOG: dict[tuple[int, str, str], tuple[str, str, str, str]] = {
     (0, "", "easy"): ("bank_easy", "BANKAPI.d0.yaml", "easy · D0", "easy-d0"),
     (0, "", "hard"): ("bank_medium", "BANKAPI.d0.yaml", "hard · D0", "hard-d0"),
+    (15, "sem", "easy"): ("bank_easy", "semantic_1_15.yaml", "easy · semântica 15", "easy-sem15"),
+    (15, "sem", "hard"): ("bank_medium", "semantic_1_15.yaml", "hard · semântica 15", "hard-sem15"),
+    (15, "nsem", "easy"): ("bank_easy", "matrix_1_15.yaml", "easy · sem relação 15", "easy-nsem15"),
+    (15, "nsem", "hard"): ("bank_medium", "matrix_1_15.yaml", "hard · sem relação 15", "hard-nsem15"),
+    (30, "sem", "easy"): ("bank_easy", "semantic_1_30.yaml", "easy · semântica 30", "easy-sem30"),
+    (30, "sem", "hard"): ("bank_medium", "semantic_1_30.yaml", "hard · semântica 30", "hard-sem30"),
+    (30, "nsem", "easy"): ("bank_easy", "matrix_1_30.yaml", "easy · sem relação 30", "easy-nsem30"),
+    (30, "nsem", "hard"): ("bank_medium", "matrix_1_30.yaml", "hard · sem relação 30", "hard-nsem30"),
     (60, "sem", "easy"): ("bank_easy", "semantic_1_60.yaml", "easy · semântica 60", "easy-sem60"),
     (60, "sem", "hard"): ("bank_medium", "semantic_1_60.yaml", "hard · semântica 60", "hard-sem60"),
     (60, "nsem", "easy"): ("bank_easy", "matrix_1_60.yaml", "easy · sem relação 60", "easy-nsem60"),
@@ -42,10 +50,12 @@ CATALOG: dict[tuple[int, str, str], tuple[str, str, str, str]] = {
     (120, "sem", "hard"): ("bank_medium", "semantic_1_120.yaml", "hard · semântica 120", "hard-sem120"),
     (120, "nsem", "easy"): ("bank_easy", "matrix_1_120.yaml", "easy · sem relação 120", "easy-nsem120"),
     (120, "nsem", "hard"): ("bank_medium", "matrix_1_120.yaml", "hard · sem relação 120", "hard-nsem120"),
+    (15, "w5", "easy"): ("bank_easy", "challenge_5_15.yaml", "easy · 5×15", "easy-c515"),
+    (15, "w5", "hard"): ("bank_medium", "challenge_5_15.yaml", "hard · 5×15", "hard-c515"),
 }
 
 _TOKEN = re.compile(
-    r"(\d+)\s*x\b|d120\b|d60\b|d0\b|nsem\b|sem\b|easy\b|hard\b|deepseek\b|glm\b|qwen\b|\bso\b|\bsomente\b"
+    r"(\d+)\s*x\b|challenge_5_15\b|c515\b|d120\b|d60\b|d30\b|d15\b|d0\b|nsem\b|sem\b|easy\b|hard\b|deepseek\b|glm\b|qwen\b|\bso\b|\bsomente\b"
 )
 
 
@@ -142,7 +152,12 @@ def parse_grade(text: str) -> GradeSpec:
             pending = []
             continue
         word = token.strip()
-        if word in {"d0", "d60", "d120"}:
+        if word in {"c515", "challenge_5_15"}:
+            if depth is not None or relation is not None:
+                raise GradeError("condicao incompleta")
+            depth = 15
+            relation = "w5"
+        elif word in {"d0", "d15", "d30", "d60", "d120"}:
             if depth is not None or relation is not None:
                 raise GradeError("condicao incompleta")
             depth = int(word[1:])

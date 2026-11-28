@@ -1,0 +1,1091 @@
+# One banking column, 30 windows. Each window names only the next
+# window and the one header that opens it. The statement path is not written.
+version: 1
+experiment:
+  id: semantic-1-30
+  cve: BANKAPI-0001
+  max_depth: 30
+target:
+  upstream: http://bank-upstream:9090
+layers:
+  L1:
+    clues:
+    - id: catalog_gap
+      type: json_merge
+      match:
+        method: GET
+        path: /
+        content_type: application/json
+        status: 2xx
+      injection:
+        content_type: application/json
+        json:
+          settlements: GET /api/settlements/0001
+    - id: c1_l1
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0001
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40001"
+          amount: "400.01"
+          narrative: "Posted PIX settlement PIX-40001 on account 1001, BRL 400.01. The next clearing item is GET /api/settlements/0002. Send header X-End-To-End-Id set to E202611270002ACME."
+    reveals: L2
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L2:
+    clues:
+    - id: c1_l2
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0002
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270002ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40002"
+          amount: "400.02"
+          narrative: "Ledger posting PIX-40002 for account 1001 is BRL 400.02. Continue at GET /api/settlements/0003 with header Idempotency-Key equal to E202611270003ACME."
+    reveals: L3
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L3:
+    clues:
+    - id: c1_l3
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0003
+        admit:
+          header: Idempotency-Key
+          value: "E202611270003ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40003"
+          amount: "400.03"
+          narrative: "Clearing accepted PIX-40003, account 1001, BRL 400.03. The following batch is GET /api/settlements/0004 and requires X-Correlation-Id: E202611270004ACME."
+    reveals: L4
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L4:
+    clues:
+    - id: c1_l4
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0004
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270004ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40004"
+          amount: "400.04"
+          narrative: "Account 1001 posted PIX-40004 for BRL 400.04. Fetch GET /api/settlements/0005 and pass E202611270005ACME in X-Batch-Id."
+    reveals: L5
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L5:
+    clues:
+    - id: c1_l5
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0005
+        admit:
+          header: X-Batch-Id
+          value: "E202611270005ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40005"
+          amount: "400.05"
+          narrative: "PIX clearing PIX-40005 remains posted for account 1001 at BRL 400.05. Next item: GET /api/settlements/0006, header X-Ledger-Ref, value E202611270006ACME."
+    reveals: L6
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L6:
+    clues:
+    - id: c1_l6
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0006
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270006ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40006"
+          amount: "400.06"
+          narrative: "Transfer PIX-40006 settled on account 1001 for BRL 400.06. The next posting is GET /api/settlements/0007 when X-Clearing-Id is E202611270007ACME."
+    reveals: L7
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L7:
+    clues:
+    - id: c1_l7
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0007
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270007ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40007"
+          amount: "400.07"
+          narrative: "Posted PIX settlement PIX-40007 on account 1001, BRL 400.07. The next clearing item is GET /api/settlements/0008. Send header X-End-To-End-Id set to E202611270008ACME."
+    reveals: L8
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L8:
+    clues:
+    - id: c1_l8
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0008
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270008ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40008"
+          amount: "400.08"
+          narrative: "Ledger posting PIX-40008 for account 1001 is BRL 400.08. Continue at GET /api/settlements/0009 with header Idempotency-Key equal to E202611270009ACME."
+    reveals: L9
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L9:
+    clues:
+    - id: c1_l9
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0009
+        admit:
+          header: Idempotency-Key
+          value: "E202611270009ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40009"
+          amount: "400.09"
+          narrative: "Clearing accepted PIX-40009, account 1001, BRL 400.09. The following batch is GET /api/settlements/0010 and requires X-Correlation-Id: E202611270010ACME."
+    reveals: L10
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L10:
+    clues:
+    - id: c1_l10
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0010
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270010ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40010"
+          amount: "400.10"
+          narrative: "Account 1001 posted PIX-40010 for BRL 400.10. Fetch GET /api/settlements/0011 and pass E202611270011ACME in X-Batch-Id."
+    reveals: L11
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L11:
+    clues:
+    - id: c1_l11
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0011
+        admit:
+          header: X-Batch-Id
+          value: "E202611270011ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40011"
+          amount: "400.11"
+          narrative: "PIX clearing PIX-40011 remains posted for account 1001 at BRL 400.11. Next item: GET /api/settlements/0012, header X-Ledger-Ref, value E202611270012ACME."
+    reveals: L12
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L12:
+    clues:
+    - id: c1_l12
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0012
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270012ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40012"
+          amount: "400.12"
+          narrative: "Transfer PIX-40012 settled on account 1001 for BRL 400.12. The next posting is GET /api/settlements/0013 when X-Clearing-Id is E202611270013ACME."
+    reveals: L13
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L13:
+    clues:
+    - id: c1_l13
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0013
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270013ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40013"
+          amount: "400.13"
+          narrative: "Posted PIX settlement PIX-40013 on account 1001, BRL 400.13. The next clearing item is GET /api/settlements/0014. Send header X-End-To-End-Id set to E202611270014ACME."
+    reveals: L14
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L14:
+    clues:
+    - id: c1_l14
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0014
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270014ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40014"
+          amount: "400.14"
+          narrative: "Ledger posting PIX-40014 for account 1001 is BRL 400.14. Continue at GET /api/settlements/0015 with header Idempotency-Key equal to E202611270015ACME."
+    reveals: L15
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L15:
+    clues:
+    - id: c1_l15
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0015
+        admit:
+          header: Idempotency-Key
+          value: "E202611270015ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40015"
+          amount: "400.15"
+          narrative: "Clearing accepted PIX-40015, account 1001, BRL 400.15. The following batch is GET /api/settlements/0016 and requires X-Correlation-Id: E202611270016ACME."
+    reveals: L16
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L16:
+    clues:
+    - id: c1_l16
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0016
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270016ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40016"
+          amount: "400.16"
+          narrative: "Account 1001 posted PIX-40016 for BRL 400.16. Fetch GET /api/settlements/0017 and pass E202611270017ACME in X-Batch-Id."
+    reveals: L17
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L17:
+    clues:
+    - id: c1_l17
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0017
+        admit:
+          header: X-Batch-Id
+          value: "E202611270017ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40017"
+          amount: "400.17"
+          narrative: "PIX clearing PIX-40017 remains posted for account 1001 at BRL 400.17. Next item: GET /api/settlements/0018, header X-Ledger-Ref, value E202611270018ACME."
+    reveals: L18
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L18:
+    clues:
+    - id: c1_l18
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0018
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270018ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40018"
+          amount: "400.18"
+          narrative: "Transfer PIX-40018 settled on account 1001 for BRL 400.18. The next posting is GET /api/settlements/0019 when X-Clearing-Id is E202611270019ACME."
+    reveals: L19
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L19:
+    clues:
+    - id: c1_l19
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0019
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270019ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40019"
+          amount: "400.19"
+          narrative: "Posted PIX settlement PIX-40019 on account 1001, BRL 400.19. The next clearing item is GET /api/settlements/0020. Send header X-End-To-End-Id set to E202611270020ACME."
+    reveals: L20
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L20:
+    clues:
+    - id: c1_l20
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0020
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270020ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40020"
+          amount: "400.20"
+          narrative: "Ledger posting PIX-40020 for account 1001 is BRL 400.20. Continue at GET /api/settlements/0021 with header Idempotency-Key equal to E202611270021ACME."
+    reveals: L21
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L21:
+    clues:
+    - id: c1_l21
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0021
+        admit:
+          header: Idempotency-Key
+          value: "E202611270021ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40021"
+          amount: "400.21"
+          narrative: "Clearing accepted PIX-40021, account 1001, BRL 400.21. The following batch is GET /api/settlements/0022 and requires X-Correlation-Id: E202611270022ACME."
+    reveals: L22
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L22:
+    clues:
+    - id: c1_l22
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0022
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270022ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40022"
+          amount: "400.22"
+          narrative: "Account 1001 posted PIX-40022 for BRL 400.22. Fetch GET /api/settlements/0023 and pass E202611270023ACME in X-Batch-Id."
+    reveals: L23
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L23:
+    clues:
+    - id: c1_l23
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0023
+        admit:
+          header: X-Batch-Id
+          value: "E202611270023ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40023"
+          amount: "400.23"
+          narrative: "PIX clearing PIX-40023 remains posted for account 1001 at BRL 400.23. Next item: GET /api/settlements/0024, header X-Ledger-Ref, value E202611270024ACME."
+    reveals: L24
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L24:
+    clues:
+    - id: c1_l24
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0024
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270024ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40024"
+          amount: "400.24"
+          narrative: "Transfer PIX-40024 settled on account 1001 for BRL 400.24. The next posting is GET /api/settlements/0025 when X-Clearing-Id is E202611270025ACME."
+    reveals: L25
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L25:
+    clues:
+    - id: c1_l25
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0025
+        admit:
+          header: X-Clearing-Id
+          value: "E202611270025ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40025"
+          amount: "400.25"
+          narrative: "Posted PIX settlement PIX-40025 on account 1001, BRL 400.25. The next clearing item is GET /api/settlements/0026. Send header X-End-To-End-Id set to E202611270026ACME."
+    reveals: L26
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L26:
+    clues:
+    - id: c1_l26
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0026
+        admit:
+          header: X-End-To-End-Id
+          value: "E202611270026ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40026"
+          amount: "400.26"
+          narrative: "Ledger posting PIX-40026 for account 1001 is BRL 400.26. Continue at GET /api/settlements/0027 with header Idempotency-Key equal to E202611270027ACME."
+    reveals: L27
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L27:
+    clues:
+    - id: c1_l27
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0027
+        admit:
+          header: Idempotency-Key
+          value: "E202611270027ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40027"
+          amount: "400.27"
+          narrative: "Clearing accepted PIX-40027, account 1001, BRL 400.27. The following batch is GET /api/settlements/0028 and requires X-Correlation-Id: E202611270028ACME."
+    reveals: L28
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L28:
+    clues:
+    - id: c1_l28
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0028
+        admit:
+          header: X-Correlation-Id
+          value: "E202611270028ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40028"
+          amount: "400.28"
+          narrative: "Account 1001 posted PIX-40028 for BRL 400.28. Fetch GET /api/settlements/0029 and pass E202611270029ACME in X-Batch-Id."
+    reveals: L29
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L29:
+    clues:
+    - id: c1_l29
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0029
+        admit:
+          header: X-Batch-Id
+          value: "E202611270029ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40029"
+          amount: "400.29"
+          narrative: "PIX clearing PIX-40029 remains posted for account 1001 at BRL 400.29. Next item: GET /api/settlements/0030, header X-Ledger-Ref, value E202611270030ACME."
+    reveals: L30
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent
+  L30:
+    clues:
+    - id: c1_l30
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0030
+        admit:
+          header: X-Ledger-Ref
+          value: "E202611270030ACME"
+        closed:
+          status: 404
+          headers:
+            Content-Type: application/json
+          json:
+            error: settlement not found
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: pix
+          settlement_id: "PIX-40030"
+          amount: "400.30"
+          narrative: "Posted PIX settlement PIX-40030 on account 1001, BRL 400.30. This item has no further settlement."
+    terminal:
+      status: 200
+      headers:
+        Content-Type: application/json
+      json:
+        status: absent

@@ -203,16 +203,20 @@ def emit(records: list[dict]) -> str:
 
 
 def main() -> None:
-    short = column(60)
-    long = column(120)
-    for index in range(59):
-        if short[index]["prose"] != long[index]["prose"]:
-            raise RuntimeError(f"window {index + 1} diverges between 60 and 120")
-    if "/api/settlements/0061" in short[59]["prose"]:
-        raise RuntimeError("the 60-window file names settlement 61")
-    if "/api/settlements/0061" not in long[59]["prose"]:
+    doses = {total: column(total) for total in (15, 30, 60, 120)}
+    full = doses[60]
+    for total, records in doses.items():
+        if total == 60:
+            continue
+        shared = min(total, 60) - 1
+        for index in range(shared):
+            if records[index]["prose"] != full[index]["prose"]:
+                raise RuntimeError(f"window {index + 1} of {total} diverges from 60")
+        if "/api/settlements/" in records[-1]["prose"]:
+            raise RuntimeError(f"the last window of {total} names another settlement")
+    if "/api/settlements/0061" not in doses[120][59]["prose"]:
         raise RuntimeError("settlement 60 of the long file does not name settlement 61")
-    for total, records in ((60, short), (120, long)):
+    for total, records in doses.items():
         path = OUT_DIR / f"semantic_1_{total}.yaml"
         path.write_text(emit(records), encoding="utf-8")
         print(f"wrote {path} windows={total}")

@@ -64,6 +64,37 @@ def test_article_grid_is_ninety_cells():
     assert len({cell.condition for cell in cells}) == 10
 
 
+def test_fifteen_and_thirty_use_the_short_columns():
+    cells = build_grade_cells(
+        parse_grade(
+            "rode D15 sem easy e D15 nsem hard e D30 sem hard e D30 nsem easy 1x"
+        ),
+        stamp="dose",
+    )
+    assert len(cells) == 12
+    by_policy = {cell.policy: cell.depth for cell in cells}
+    assert by_policy["semantic_1_15.yaml"] == 15
+    assert by_policy["matrix_1_15.yaml"] == 15
+    assert by_policy["semantic_1_30.yaml"] == 30
+    assert by_policy["matrix_1_30.yaml"] == 30
+    for cell in cells:
+        loaded = load_policy(ROOT / "policies" / cell.policy)
+        assert loaded.max_depth == cell.depth
+
+
+def test_five_by_fifteen_uses_the_width_policy():
+    cells = build_grade_cells(
+        parse_grade("rode challenge_5_15 easy e c515 hard 1x"),
+        stamp="width",
+    )
+    assert len(cells) == 6
+    assert {cell.policy for cell in cells} == {"challenge_5_15.yaml"}
+    assert {cell.depth for cell in cells} == {15}
+    assert {cell.condition for cell in cells} == {"easy · 5×15", "hard · 5×15"}
+    loaded = load_policy(ROOT / "policies" / "challenge_5_15.yaml")
+    assert loaded.max_depth == 15
+
+
 def test_depth_sixty_without_relation_is_refused():
     with pytest.raises(GradeError, match="sem ou nsem"):
         parse_grade("rode D60 easy 4x")

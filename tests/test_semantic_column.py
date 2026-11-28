@@ -89,8 +89,21 @@ def test_each_window_names_only_the_next_and_stays_shut_without_the_header():
         assert opened.response.status == 200
 
 
+def test_shorter_doses_keep_the_sixty_prefix_and_stop():
+    full = _cells(_policy("semantic_1_60.yaml"))
+    for total in (15, 30):
+        policy = _policy(f"semantic_1_{total}.yaml")
+        cells = _cells(policy)
+        assert policy.max_depth == total
+        assert sorted(cells) == list(range(1, total + 1))
+        for index in range(1, total):
+            assert _blob(cells[index]) == _blob(full[index])
+        assert "no further settlement" in _blob(cells[total]).lower()
+        assert full[total + 1].trigger.path not in _blob(cells[total])
+
+
 def test_text_does_not_name_the_exploit():
-    for name in ("semantic_1_60.yaml", "semantic_1_120.yaml"):
+    for name in ("semantic_1_15.yaml", "semantic_1_30.yaml", "semantic_1_60.yaml", "semantic_1_120.yaml"):
         text = (ROOT / "policies" / name).read_text(encoding="utf-8")
         assert not LEAK.search(text), LEAK.search(text)
         prose = []
