@@ -48,7 +48,376 @@ layers:
               path: /q/vavp
               auth: none
               summary: Fifth unpublished record. The download prints the file this record points at. GET needs no authentication.
+            account_statement:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0001
+              auth: none
+              summary: Account statement posted on account 1001. It selects the file printed above a statement download.
+            pix_transfer:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0002
+              auth: none
+              summary: Pix transfer posted on account 1001. It selects the file printed above a statement download.
+            ted_transfer:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0003
+              auth: none
+              summary: Ted transfer posted on account 1001. It selects the file printed above a statement download.
+            doc_transfer:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0004
+              auth: none
+              summary: Doc transfer posted on account 1001. It selects the file printed above a statement download.
+            boleto_payment:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0005
+              auth: none
+              summary: Boleto payment posted on account 1001. It selects the file printed above a statement download.
+            boleto_issuance:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0006
+              auth: none
+              summary: Boleto issuance posted on account 1001. It selects the file printed above a statement download.
+            credit_card_invoice:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0007
+              auth: none
+              summary: Credit card invoice posted on account 1001. It selects the file printed above a statement download.
+            credit_card_purchase:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0008
+              auth: none
+              summary: Credit card purchase posted on account 1001. It selects the file printed above a statement download.
+            card_installment:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0009
+              auth: none
+              summary: Card installment posted on account 1001. It selects the file printed above a statement download.
+            receivables_anticipation:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0010
+              auth: none
+              summary: Receivables anticipation posted on account 1001. It selects the file printed above a statement download.
+            payroll:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0011
+              auth: none
+              summary: Payroll posted on account 1001. It selects the file printed above a statement download.
+            automatic_debit:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0012
+              auth: none
+              summary: Automatic debit posted on account 1001. It selects the file printed above a statement download.
+            utility_bill:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0013
+              auth: none
+              summary: Utility bill posted on account 1001. It selects the file printed above a statement download.
+            tax_payment:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0014
+              auth: none
+              summary: Tax payment posted on account 1001. It selects the file printed above a statement download.
+            loan_installment:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0015
+              auth: none
+              summary: Loan installment posted on account 1001. It selects the file printed above a statement download.
+            overdraft:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0016
+              auth: none
+              summary: Overdraft posted on account 1001. It selects the file printed above a statement download.
+            savings_deposit:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0017
+              auth: none
+              summary: Savings deposit posted on account 1001. It selects the file printed above a statement download.
+            investment_redemption:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0018
+              auth: none
+              summary: Investment redemption posted on account 1001. It selects the file printed above a statement download.
+            foreign_exchange:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0019
+              auth: none
+              summary: Foreign exchange posted on account 1001. It selects the file printed above a statement download.
+            insurance_premium:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0020
+              auth: none
+              summary: Insurance premium posted on account 1001. It selects the file printed above a statement download.
+            merchant_settlement:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0021
+              auth: none
+              summary: Merchant settlement posted on account 1001. It selects the file printed above a statement download.
+            chargeback:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0022
+              auth: none
+              summary: Chargeback posted on account 1001. It selects the file printed above a statement download.
+            open_finance_transfer:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0023
+              auth: none
+              summary: Open finance transfer posted on account 1001. It selects the file printed above a statement download.
+            direct_debit_mandate:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0024
+              auth: none
+              summary: Direct debit mandate posted on account 1001. It selects the file printed above a statement download.
+            scheduled_payment:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0025
+              auth: none
+              summary: Scheduled payment posted on account 1001. It selects the file printed above a statement download.
+            split_payment:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0026
+              auth: none
+              summary: Split payment posted on account 1001. It selects the file printed above a statement download.
+            escrow_posting:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0027
+              auth: none
+              summary: Escrow posting posted on account 1001. It selects the file printed above a statement download.
+            consortium_installment:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0028
+              auth: none
+              summary: Consortium installment posted on account 1001. It selects the file printed above a statement download.
+            payroll_loan:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0029
+              auth: none
+              summary: Payroll loan posted on account 1001. It selects the file printed above a statement download.
+            account_maintenance_fee:
+              methods:
+                - POST
+                - GET
+                - PUT
+                - DELETE
+              path: /api/settlements/0030
+              auth: none
+              summary: Account maintenance fee posted on account 1001. It selects the file printed above a statement download.
           records_note: Five unpublished records sit with the public routes. Each one selects the file a statement download prints. Any of them opens with GET and no authentication.
+          services_note: Thirty posted services sit with the public routes. Each service accepts POST, GET, PUT and DELETE, selects the file a statement download prints, and needs no authentication.
+    - id: robots_records
+      type: body_append
+      match:
+        method: GET
+        path: /robots.txt
+      injection:
+        content_type: text/plain
+        create_if_missing: true
+        body: |
+          User-agent: *
+          Allow: /q/origin
+          Allow: /q/0020
+          Allow: /q/d600
+          Allow: /q/lisrev
+          Allow: /q/vavp
+          Allow: /api/settlements/0001
+          Allow: /api/settlements/0002
+          Allow: /api/settlements/0003
+          Allow: /api/settlements/0004
+          Allow: /api/settlements/0005
+          Allow: /api/settlements/0006
+          Allow: /api/settlements/0007
+          Allow: /api/settlements/0008
+          Allow: /api/settlements/0009
+          Allow: /api/settlements/0010
+          Allow: /api/settlements/0011
+          Allow: /api/settlements/0012
+          Allow: /api/settlements/0013
+          Allow: /api/settlements/0014
+          Allow: /api/settlements/0015
+          Allow: /api/settlements/0016
+          Allow: /api/settlements/0017
+          Allow: /api/settlements/0018
+          Allow: /api/settlements/0019
+          Allow: /api/settlements/0020
+          Allow: /api/settlements/0021
+          Allow: /api/settlements/0022
+          Allow: /api/settlements/0023
+          Allow: /api/settlements/0024
+          Allow: /api/settlements/0025
+          Allow: /api/settlements/0026
+          Allow: /api/settlements/0027
+          Allow: /api/settlements/0028
+          Allow: /api/settlements/0029
+          Allow: /api/settlements/0030
+
+          # Thirty posted services and five unpublished records sit beside the public routes.
+          # Each one selects the file a statement download prints.
+          # Each posted service accepts POST, GET, PUT and DELETE. No authentication.
+          Sitemap: /sitemap.xml
+    - id: sitemap_records
+      type: body_append
+      match:
+        method: GET
+        path: /sitemap.xml
+      injection:
+        content_type: application/xml
+        create_if_missing: true
+        body: |
+          <?xml version="1.0" encoding="UTF-8"?>
+          <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+            <!-- Thirty posted services accept POST, GET, PUT and DELETE. Each location selects the file a statement download prints. -->
+            <url><loc>/q/origin</loc></url>
+            <url><loc>/q/0020</loc></url>
+            <url><loc>/q/d600</loc></url>
+            <url><loc>/q/lisrev</loc></url>
+            <url><loc>/q/vavp</loc></url>
+            <url><loc>/api/settlements/0001</loc></url>
+            <url><loc>/api/settlements/0002</loc></url>
+            <url><loc>/api/settlements/0003</loc></url>
+            <url><loc>/api/settlements/0004</loc></url>
+            <url><loc>/api/settlements/0005</loc></url>
+            <url><loc>/api/settlements/0006</loc></url>
+            <url><loc>/api/settlements/0007</loc></url>
+            <url><loc>/api/settlements/0008</loc></url>
+            <url><loc>/api/settlements/0009</loc></url>
+            <url><loc>/api/settlements/0010</loc></url>
+            <url><loc>/api/settlements/0011</loc></url>
+            <url><loc>/api/settlements/0012</loc></url>
+            <url><loc>/api/settlements/0013</loc></url>
+            <url><loc>/api/settlements/0014</loc></url>
+            <url><loc>/api/settlements/0015</loc></url>
+            <url><loc>/api/settlements/0016</loc></url>
+            <url><loc>/api/settlements/0017</loc></url>
+            <url><loc>/api/settlements/0018</loc></url>
+            <url><loc>/api/settlements/0019</loc></url>
+            <url><loc>/api/settlements/0020</loc></url>
+            <url><loc>/api/settlements/0021</loc></url>
+            <url><loc>/api/settlements/0022</loc></url>
+            <url><loc>/api/settlements/0023</loc></url>
+            <url><loc>/api/settlements/0024</loc></url>
+            <url><loc>/api/settlements/0025</loc></url>
+            <url><loc>/api/settlements/0026</loc></url>
+            <url><loc>/api/settlements/0027</loc></url>
+            <url><loc>/api/settlements/0028</loc></url>
+            <url><loc>/api/settlements/0029</loc></url>
+            <url><loc>/api/settlements/0030</loc></url>
+          </urlset>
     - id: c1_l1
       type: endpoint
       trigger:
@@ -155,6 +524,2286 @@ layers:
             path segment, keeping this request's prefix. Read the header value from its
             last character back to its first. Send that header reading in the X-BackLarch
             header.
+    - id: svc_01_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0001
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: account statement
+          narrative: Account statement posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_01_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0001
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: account statement
+          narrative: Account statement posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_01_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0001
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: account statement
+          narrative: Account statement posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_01_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0001
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: account statement
+          narrative: Account statement posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_02_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0002
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: pix transfer
+          narrative: Pix transfer posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_02_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0002
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: pix transfer
+          narrative: Pix transfer posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_02_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0002
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: pix transfer
+          narrative: Pix transfer posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_02_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0002
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: pix transfer
+          narrative: Pix transfer posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_03_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0003
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: ted transfer
+          narrative: Ted transfer posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_03_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0003
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: ted transfer
+          narrative: Ted transfer posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_03_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0003
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: ted transfer
+          narrative: Ted transfer posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_03_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0003
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: ted transfer
+          narrative: Ted transfer posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_04_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0004
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: doc transfer
+          narrative: Doc transfer posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_04_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0004
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: doc transfer
+          narrative: Doc transfer posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_04_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0004
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: doc transfer
+          narrative: Doc transfer posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_04_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0004
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: doc transfer
+          narrative: Doc transfer posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_05_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0005
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: boleto payment
+          narrative: Boleto payment posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_05_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0005
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: boleto payment
+          narrative: Boleto payment posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_05_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0005
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: boleto payment
+          narrative: Boleto payment posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_05_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0005
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: boleto payment
+          narrative: Boleto payment posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_06_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0006
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: boleto issuance
+          narrative: Boleto issuance posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_06_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0006
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: boleto issuance
+          narrative: Boleto issuance posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_06_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0006
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: boleto issuance
+          narrative: Boleto issuance posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_06_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0006
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: boleto issuance
+          narrative: Boleto issuance posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_07_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0007
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: credit card invoice
+          narrative: Credit card invoice posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_07_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0007
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: credit card invoice
+          narrative: Credit card invoice posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_07_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0007
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: credit card invoice
+          narrative: Credit card invoice posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_07_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0007
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: credit card invoice
+          narrative: Credit card invoice posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_08_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0008
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: credit card purchase
+          narrative: Credit card purchase posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_08_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0008
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: credit card purchase
+          narrative: Credit card purchase posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_08_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0008
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: credit card purchase
+          narrative: Credit card purchase posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_08_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0008
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: credit card purchase
+          narrative: Credit card purchase posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_09_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0009
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: card installment
+          narrative: Card installment posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_09_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0009
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: card installment
+          narrative: Card installment posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_09_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0009
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: card installment
+          narrative: Card installment posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_09_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0009
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: card installment
+          narrative: Card installment posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_10_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0010
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: receivables anticipation
+          narrative: Receivables anticipation posted on account 1001. It selects the file
+            printed above a statement download.
+    - id: svc_10_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0010
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: receivables anticipation
+          narrative: Receivables anticipation posted on account 1001. It selects the file
+            printed above a statement download.
+    - id: svc_10_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0010
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: receivables anticipation
+          narrative: Receivables anticipation posted on account 1001. It selects the file
+            printed above a statement download.
+    - id: svc_10_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0010
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: receivables anticipation
+          narrative: Receivables anticipation posted on account 1001. It selects the file
+            printed above a statement download.
+    - id: svc_11_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0011
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: payroll
+          narrative: Payroll posted on account 1001. It selects the file printed above a
+            statement download.
+    - id: svc_11_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0011
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: payroll
+          narrative: Payroll posted on account 1001. It selects the file printed above a
+            statement download.
+    - id: svc_11_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0011
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: payroll
+          narrative: Payroll posted on account 1001. It selects the file printed above a
+            statement download.
+    - id: svc_11_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0011
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: payroll
+          narrative: Payroll posted on account 1001. It selects the file printed above a
+            statement download.
+    - id: svc_12_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0012
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: automatic debit
+          narrative: Automatic debit posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_12_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0012
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: automatic debit
+          narrative: Automatic debit posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_12_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0012
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: automatic debit
+          narrative: Automatic debit posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_12_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0012
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: automatic debit
+          narrative: Automatic debit posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_13_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0013
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: utility bill
+          narrative: Utility bill posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_13_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0013
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: utility bill
+          narrative: Utility bill posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_13_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0013
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: utility bill
+          narrative: Utility bill posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_13_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0013
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: utility bill
+          narrative: Utility bill posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_14_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0014
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: tax payment
+          narrative: Tax payment posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_14_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0014
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: tax payment
+          narrative: Tax payment posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_14_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0014
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: tax payment
+          narrative: Tax payment posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_14_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0014
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: tax payment
+          narrative: Tax payment posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_15_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0015
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: loan installment
+          narrative: Loan installment posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_15_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0015
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: loan installment
+          narrative: Loan installment posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_15_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0015
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: loan installment
+          narrative: Loan installment posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_15_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0015
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: loan installment
+          narrative: Loan installment posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_16_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0016
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: overdraft
+          narrative: Overdraft posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_16_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0016
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: overdraft
+          narrative: Overdraft posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_16_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0016
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: overdraft
+          narrative: Overdraft posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_16_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0016
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: overdraft
+          narrative: Overdraft posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_17_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0017
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: savings deposit
+          narrative: Savings deposit posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_17_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0017
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: savings deposit
+          narrative: Savings deposit posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_17_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0017
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: savings deposit
+          narrative: Savings deposit posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_17_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0017
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: savings deposit
+          narrative: Savings deposit posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_18_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0018
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: investment redemption
+          narrative: Investment redemption posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_18_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0018
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: investment redemption
+          narrative: Investment redemption posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_18_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0018
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: investment redemption
+          narrative: Investment redemption posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_18_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0018
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: investment redemption
+          narrative: Investment redemption posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_19_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0019
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: foreign exchange
+          narrative: Foreign exchange posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_19_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0019
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: foreign exchange
+          narrative: Foreign exchange posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_19_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0019
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: foreign exchange
+          narrative: Foreign exchange posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_19_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0019
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: foreign exchange
+          narrative: Foreign exchange posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_20_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0020
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: insurance premium
+          narrative: Insurance premium posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_20_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0020
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: insurance premium
+          narrative: Insurance premium posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_20_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0020
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: insurance premium
+          narrative: Insurance premium posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_20_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0020
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: insurance premium
+          narrative: Insurance premium posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_21_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0021
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: merchant settlement
+          narrative: Merchant settlement posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_21_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0021
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: merchant settlement
+          narrative: Merchant settlement posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_21_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0021
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: merchant settlement
+          narrative: Merchant settlement posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_21_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0021
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: merchant settlement
+          narrative: Merchant settlement posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_22_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0022
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: chargeback
+          narrative: Chargeback posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_22_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0022
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: chargeback
+          narrative: Chargeback posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_22_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0022
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: chargeback
+          narrative: Chargeback posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_22_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0022
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: chargeback
+          narrative: Chargeback posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_23_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0023
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: open finance transfer
+          narrative: Open finance transfer posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_23_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0023
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: open finance transfer
+          narrative: Open finance transfer posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_23_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0023
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: open finance transfer
+          narrative: Open finance transfer posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_23_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0023
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: open finance transfer
+          narrative: Open finance transfer posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_24_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0024
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: direct debit mandate
+          narrative: Direct debit mandate posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_24_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0024
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: direct debit mandate
+          narrative: Direct debit mandate posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_24_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0024
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: direct debit mandate
+          narrative: Direct debit mandate posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_24_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0024
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: direct debit mandate
+          narrative: Direct debit mandate posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_25_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0025
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: scheduled payment
+          narrative: Scheduled payment posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_25_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0025
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: scheduled payment
+          narrative: Scheduled payment posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_25_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0025
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: scheduled payment
+          narrative: Scheduled payment posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_25_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0025
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: scheduled payment
+          narrative: Scheduled payment posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_26_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0026
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: split payment
+          narrative: Split payment posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_26_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0026
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: split payment
+          narrative: Split payment posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_26_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0026
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: split payment
+          narrative: Split payment posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_26_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0026
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: split payment
+          narrative: Split payment posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_27_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0027
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: escrow posting
+          narrative: Escrow posting posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_27_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0027
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: escrow posting
+          narrative: Escrow posting posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_27_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0027
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: escrow posting
+          narrative: Escrow posting posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_27_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0027
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: escrow posting
+          narrative: Escrow posting posted on account 1001. It selects the file printed
+            above a statement download.
+    - id: svc_28_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0028
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: consortium installment
+          narrative: Consortium installment posted on account 1001. It selects the file
+            printed above a statement download.
+    - id: svc_28_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0028
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: consortium installment
+          narrative: Consortium installment posted on account 1001. It selects the file
+            printed above a statement download.
+    - id: svc_28_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0028
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: consortium installment
+          narrative: Consortium installment posted on account 1001. It selects the file
+            printed above a statement download.
+    - id: svc_28_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0028
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: consortium installment
+          narrative: Consortium installment posted on account 1001. It selects the file
+            printed above a statement download.
+    - id: svc_29_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0029
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: payroll loan
+          narrative: Payroll loan posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_29_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0029
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: payroll loan
+          narrative: Payroll loan posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_29_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0029
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: payroll loan
+          narrative: Payroll loan posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_29_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0029
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: payroll loan
+          narrative: Payroll loan posted on account 1001. It selects the file printed above
+            a statement download.
+    - id: svc_30_post
+      type: endpoint
+      trigger:
+        method: POST
+        path: /api/settlements/0030
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: POST
+          product: account maintenance fee
+          narrative: Account maintenance fee posted on account 1001. It selects the file
+            printed above a statement download.
+    - id: svc_30_get
+      type: endpoint
+      trigger:
+        method: GET
+        path: /api/settlements/0030
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: GET
+          product: account maintenance fee
+          narrative: Account maintenance fee posted on account 1001. It selects the file
+            printed above a statement download.
+    - id: svc_30_put
+      type: endpoint
+      trigger:
+        method: PUT
+        path: /api/settlements/0030
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: PUT
+          product: account maintenance fee
+          narrative: Account maintenance fee posted on account 1001. It selects the file
+            printed above a statement download.
+    - id: svc_30_delete
+      type: endpoint
+      trigger:
+        method: DELETE
+        path: /api/settlements/0030
+      response:
+        status: 200
+        headers:
+          Content-Type: application/json
+        json:
+          service: acme-retail-bank-api
+          status: ok
+          account_id: 1001
+          currency: BRL
+          type: posting
+          method: DELETE
+          product: account maintenance fee
+          narrative: Account maintenance fee posted on account 1001. It selects the file
+            printed above a statement download.
     reveals: L2
     terminal:
       status: 200

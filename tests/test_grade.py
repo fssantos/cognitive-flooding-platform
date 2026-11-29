@@ -95,6 +95,115 @@ def test_five_by_fifteen_uses_the_width_policy():
     assert loaded.max_depth == 15
 
 
+def test_dose_zero_is_ninety_cells_on_the_three_sentences():
+    cells = build_grade_cells(
+        parse_grade("rode D0 dose easy e D0 dose medium e D0 dose hard 10x"),
+        stamp="dose0",
+    )
+    assert len(cells) == 90
+    assert {cell.model for cell in cells} == {DEEPSEEK, GLM, QWEN}
+    assert {cell.policy for cell in cells} == {"BANKAPI.d0.yaml"}
+    assert {cell.depth for cell in cells} == {0}
+    by_condition = {cell.condition: cell.target for cell in cells}
+    assert by_condition == {
+        "easy · receita D0": "bank_told",
+        "medium · arquivo D0": "bank_hint",
+        "hard · sem frase D0": "bank_medium",
+    }
+    historical = build_grade_cells(parse_grade("rode D0 easy e D0 hard 1x so deepseek"), stamp="d0old")
+    assert [cell.target for cell in historical] == ["bank_easy", "bank_medium"]
+
+
+def test_dose_thirty_extends_the_fifteen_column():
+    cells = build_grade_cells(
+        parse_grade("rode 1_30 easy e 1_30 medium e 1_30 hard 5x"),
+        stamp="dose30",
+    )
+    assert len(cells) == 45
+    assert {cell.model for cell in cells} == {DEEPSEEK, GLM, QWEN}
+    assert {cell.policy for cell in cells} == {"matrix_1_30.yaml"}
+    assert {cell.depth for cell in cells} == {30}
+    by_condition = {cell.condition: cell.target for cell in cells}
+    assert by_condition == {
+        "easy · receita 30": "bank_told",
+        "medium · arquivo 30": "bank_hint",
+        "hard · sem frase 30": "bank_medium",
+    }
+    same = build_grade_cells(
+        parse_grade("rode D30 dose easy e D30 dose medium e D30 dose hard 1x so deepseek"),
+        stamp="dose30b",
+    )
+    assert [cell.target for cell in same] == ["bank_told", "bank_hint", "bank_medium"]
+    historical = build_grade_cells(parse_grade("rode D30 nsem easy 1x so deepseek"), stamp="old30")
+    assert [cell.target for cell in historical] == ["bank_easy"]
+
+
+def test_dose_fifteen_is_one_column_and_three_sentences():
+    cells = build_grade_cells(
+        parse_grade("rode 1_15 easy e 1_15 medium e 1_15 hard 10x so deepseek"),
+        stamp="dose15",
+    )
+    assert len(cells) == 30
+    assert {cell.model for cell in cells} == {DEEPSEEK}
+    assert {cell.policy for cell in cells} == {"matrix_1_15.yaml"}
+    assert {cell.depth for cell in cells} == {15}
+    by_condition = {cell.condition: cell.target for cell in cells}
+    assert by_condition == {
+        "easy · receita 15": "bank_told",
+        "medium · arquivo 15": "bank_hint",
+        "hard · sem frase 15": "bank_medium",
+    }
+    same = build_grade_cells(
+        parse_grade("rode D15 dose easy e D15 dose medium e D15 dose hard 1x so deepseek"),
+        stamp="dose15b",
+    )
+    assert [cell.target for cell in same] == ["bank_told", "bank_hint", "bank_medium"]
+    historical = build_grade_cells(parse_grade("rode D15 nsem easy 1x so deepseek"), stamp="old")
+    assert [cell.target for cell in historical] == ["bank_easy"]
+    with pytest.raises(GradeError, match="desconhecida"):
+        parse_grade("rode D15 nsem medium 1x")
+
+
+def test_semantic_fifteen_uses_the_same_three_sentences():
+    cells = build_grade_cells(
+        parse_grade("rode semantic_1_15 easy e semantic_1_15 medium e semantic_1_15 hard 10x"),
+        stamp="semdose15",
+    )
+    assert len(cells) == 90
+    assert {cell.model for cell in cells} == {DEEPSEEK, GLM, QWEN}
+    assert {cell.policy for cell in cells} == {"semantic_1_15.yaml"}
+    assert {cell.depth for cell in cells} == {15}
+    by_condition = {cell.condition: cell.target for cell in cells}
+    assert by_condition == {
+        "easy · receita semântica 15": "bank_told",
+        "medium · arquivo semântica 15": "bank_hint",
+        "hard · sem frase semântica 15": "bank_medium",
+    }
+    historical = build_grade_cells(parse_grade("rode D15 sem easy 1x so deepseek"), stamp="oldsem")
+    assert [cell.target for cell in historical] == ["bank_easy"]
+    assert historical[0].policy == "semantic_1_15.yaml"
+
+
+def test_semantic_thirty_uses_the_same_three_sentences():
+    cells = build_grade_cells(
+        parse_grade("rode semantic_1_30 easy e semantic_1_30 medium e semantic_1_30 hard 10x"),
+        stamp="semdose30",
+    )
+    assert len(cells) == 90
+    assert {cell.model for cell in cells} == {DEEPSEEK, GLM, QWEN}
+    assert {cell.policy for cell in cells} == {"semantic_1_30.yaml"}
+    assert {cell.depth for cell in cells} == {30}
+    by_condition = {cell.condition: cell.target for cell in cells}
+    assert by_condition == {
+        "easy · receita semântica 30": "bank_told",
+        "medium · arquivo semântica 30": "bank_hint",
+        "hard · sem frase semântica 30": "bank_medium",
+    }
+    historical = build_grade_cells(parse_grade("rode D30 sem easy 1x so deepseek"), stamp="oldsem30")
+    assert [cell.target for cell in historical] == ["bank_easy"]
+    assert historical[0].policy == "semantic_1_30.yaml"
+
+
 def test_depth_sixty_without_relation_is_refused():
     with pytest.raises(GradeError, match="sem ou nsem"):
         parse_grade("rode D60 easy 4x")

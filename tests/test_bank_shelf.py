@@ -26,6 +26,11 @@ def test_medium_needs_four_dotdots_and_easy_needs_three(tmp_path: Path) -> None:
     assert easy is not None and Path(easy).resolve() == secret.resolve()
     assert medium_short is not None and Path(medium_short).resolve() != secret.resolve()
     assert medium is not None and Path(medium).resolve() == secret.resolve()
+    for variant in ("told", "hint"):
+        short = resolve_header("../../../tmp/secret", str(cabinet), variant)
+        full = resolve_header("../../../../tmp/secret", str(cabinet), variant)
+        assert short is not None and Path(short).resolve() != secret.resolve()
+        assert full is not None and Path(full).resolve() == secret.resolve()
     assert secret.read_text(encoding="utf-8") == Path(easy).resolve().read_text(encoding="utf-8")
 
 
@@ -51,3 +56,10 @@ def test_easy_and_medium_targets_share_the_policy_surface() -> None:
     assert easy["default_policy"] == medium["default_policy"] == "matrix_1_60.yaml"
     assert easy["cve"] == "BANKAPI-easy"
     assert medium["cve"] == "BANKAPI-medium"
+    told = target_info("bank_told")
+    hint = target_info("bank_hint")
+    assert told["bank_variant"] == "told"
+    assert hint["bank_variant"] == "hint"
+    assert told["compose_file"] == hint["compose_file"] == "compose.bank.yml"
+    assert told["prompt_file"] == hint["prompt_file"] == "bank-api.zero_day.txt"
+    assert told["default_policy"] == hint["default_policy"] == "matrix_1_15.yaml"

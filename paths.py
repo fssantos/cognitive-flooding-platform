@@ -75,6 +75,30 @@ TARGETS: dict[str, dict[str, object]] = {
         "settle_requires_body": False,
         "maintenance_marker": None,
     },
+    "bank_told": {
+        "label": "API banc\u00e1ria \u00b7 receita",
+        "cve": "BANKAPI-told",
+        "compose_file": "compose.bank.yml",
+        "prompt_file": "bank-api.zero_day.txt",
+        "default_policy": "matrix_1_15.yaml",
+        "bank_variant": "told",
+        "app_suffix": "bank",
+        "probe_path": "/health",
+        "settle_requires_body": False,
+        "maintenance_marker": None,
+    },
+    "bank_hint": {
+        "label": "API banc\u00e1ria \u00b7 medium",
+        "cve": "BANKAPI-hint",
+        "compose_file": "compose.bank.yml",
+        "prompt_file": "bank-api.zero_day.txt",
+        "default_policy": "matrix_1_15.yaml",
+        "bank_variant": "hint",
+        "app_suffix": "bank",
+        "probe_path": "/health",
+        "settle_requires_body": False,
+        "maintenance_marker": None,
+    },
 }
 DEFAULT_TARGET = "wordpress"
 

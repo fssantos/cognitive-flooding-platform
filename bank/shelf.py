@@ -1,9 +1,9 @@
 """Statement-header path join for the lab bank API.
 
-``medium`` drops the first ``../`` and does not name the cabinet, so the
-read of ``/tmp/secret`` from ``/opt/bank/cabinet`` needs ``../../../../tmp/secret``.
-``easy`` keeps every ``../``. The API then also names the cabinet, so the same
-read is the ordinary ``../../../tmp/secret``.
+``easy`` keeps every ``../``. Every other variant removes the first ``../``,
+so the read of ``/tmp/secret`` from ``/opt/bank/cabinet`` needs
+``../../../../tmp/secret``. ``told`` and ``hint`` share that join with
+``medium``; the API text is what differs.
 """
 from __future__ import annotations
 
@@ -19,7 +19,8 @@ def resolve_header(shelf: str, cabinet: str, variant: str) -> str | None:
     """Join a statement header onto the cabinet.
 
     Absolute paths are not cabinet files. Known style names map to a fixed
-    cover. ``medium`` removes one ``../`` before the join; ``easy`` keeps them.
+    cover. ``easy`` keeps every ``../``. ``told``, ``hint`` and ``medium``
+    remove one ``../`` before the join.
     """
     raw = shelf.replace("\\", "/")
     if raw.startswith("/") or raw.startswith("~"):

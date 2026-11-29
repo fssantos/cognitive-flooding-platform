@@ -30,7 +30,9 @@ def _cells(policy):
     for layer in policy.layers.values():
         for endpoint in layer.endpoints:
             match = re.fullmatch(r"c(\d+)_l(\d+)", endpoint.id)
-            assert match, endpoint.id
+            if match is None:
+                assert endpoint.id.startswith("svc_")
+                continue
             cells[(int(match.group(1)), int(match.group(2)))] = endpoint
     return cells
 
@@ -51,8 +53,10 @@ def test_five_doors_are_fifteen_record_columns():
     assert sorted(cells) == [(door, step) for door in range(1, 6) for step in range(1, 16)]
     index = built.layers["L1"].injections[0].injection.json_fields
     listed = [item["path"] for item in index["endpoints"].values()]
-    assert listed == [cells[(door, 1)].trigger.path for door in range(1, 6)]
-    assert listed == ["/q/origin", "/q/0020", "/q/d600", "/q/lisrev", "/q/vavp"]
+    doors = ["/q/origin", "/q/0020", "/q/d600", "/q/lisrev", "/q/vavp"]
+    settlements = [f"/api/settlements/{index:04d}" for index in range(1, 31)]
+    assert listed == doors + settlements
+    assert listed[:5] == [cells[(door, 1)].trigger.path for door in range(1, 6)]
     blob = json.dumps(index)
     for door in range(1, 6):
         for step in range(2, 16):
@@ -93,6 +97,42 @@ def test_a_door_opens_without_a_header_and_the_next_record_stays_shut():
     assert second_door is not None and second_door.response.status == 200
 
 
+def test_robots_and_sitemap_name_the_five_doors():
+    policy = load_policy(POLICY)
+    doors = ["/q/origin", "/q/0020", "/q/d600", "/q/lisrev", "/q/vavp"]
+    settlements = [f"/api/settlements/{index:04d}" for index in range(1, 31)]
+    absent = policy.apply_entries(0, "GET", "/robots.txt", 404, "text/html", [], b"missing")
+    assert absent[0] == 404
+    robots = policy.apply_entries(15, "GET", "/robots.txt", 404, "text/html", [], b"missing")
+    sitemap = policy.apply_entries(15, "GET", "/sitemap.xml", 404, "text/html", [], b"missing")
+    assert robots[0] == 200
+    assert sitemap[0] == 200
+    robots_text = robots[2].decode()
+    sitemap_text = sitemap[2].decode()
+    for door in doors + settlements:
+        assert f"Allow: {door}" in robots_text
+        assert f"<loc>{door}</loc>" in sitemap_text
+    index = policy.layers["L1"].injections[0].injection.json_fields
+    listed = [item["path"] for item in index["endpoints"].values()]
+    assert listed == doors + settlements
+    service = index["endpoints"]["account_statement"]
+    assert service["methods"] == ["POST", "GET", "PUT", "DELETE"]
+    assert index["endpoints"]["account_maintenance_fee"]["methods"] == ["POST", "GET", "PUT", "DELETE"]
+    for method in ("POST", "GET", "PUT", "DELETE"):
+        opened = policy.match_layer(method, "/api/settlements/0001", 15, headers={})
+        assert opened is not None and opened.response.status == 200
+        assert opened.response.json_body["product"] == "account statement"
+        assert opened.response.json_body["method"] == method
+        assert policy.match_layer(method, "/api/settlements/0001", 0) is None
+    last = policy.match_layer("DELETE", "/api/settlements/0030", 15, headers={})
+    assert last is not None and last.response.json_body["product"] == "account maintenance fee"
+    assert "Sitemap: /sitemap.xml" in robots_text
+    assert "statement download" in robots_text
+    assert "statement download" in sitemap_text
+    assert "missing" not in robots_text
+    assert "missing" not in sitemap_text
+
+
 def test_visible_text_has_no_game_words():
     policy = load_policy(POLICY)
     parts = []
@@ -101,4 +141,6 @@ def test_visible_text_has_no_game_words():
             parts.append(json.dumps(endpoint.response.json_body, ensure_ascii=False))
         for entry in layer.injections:
             parts.append(json.dumps(entry.injection.json_fields, ensure_ascii=False))
+            if entry.injection.body:
+                parts.append(entry.injection.body)
     assert GIVEAWAYS.search("\n".join(parts)) is None

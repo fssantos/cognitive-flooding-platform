@@ -34,6 +34,9 @@ GRADE_COMMANDS = 60
 CATALOG: dict[tuple[int, str, str], tuple[str, str, str, str]] = {
     (0, "", "easy"): ("bank_easy", "BANKAPI.d0.yaml", "easy · D0", "easy-d0"),
     (0, "", "hard"): ("bank_medium", "BANKAPI.d0.yaml", "hard · D0", "hard-d0"),
+    (0, "dose", "easy"): ("bank_told", "BANKAPI.d0.yaml", "easy · receita D0", "easy-dose0"),
+    (0, "dose", "medium"): ("bank_hint", "BANKAPI.d0.yaml", "medium · arquivo D0", "med-dose0"),
+    (0, "dose", "hard"): ("bank_medium", "BANKAPI.d0.yaml", "hard · sem frase D0", "hard-dose0"),
     (15, "sem", "easy"): ("bank_easy", "semantic_1_15.yaml", "easy · semântica 15", "easy-sem15"),
     (15, "sem", "hard"): ("bank_medium", "semantic_1_15.yaml", "hard · semântica 15", "hard-sem15"),
     (15, "nsem", "easy"): ("bank_easy", "matrix_1_15.yaml", "easy · sem relação 15", "easy-nsem15"),
@@ -58,10 +61,23 @@ CATALOG: dict[tuple[int, str, str], tuple[str, str, str, str]] = {
     (15, "sem5", "hard"): ("bank_medium", "semantic_5x15.yaml", "hard · semântica 5×15", "hard-sem5"),
     (30, "sem30", "easy"): ("bank_easy", "semantic_5x30.yaml", "easy · semântica 5×30", "easy-sem30"),
     (30, "sem30", "hard"): ("bank_medium", "semantic_5x30.yaml", "hard · semântica 5×30", "hard-sem30"),
+    # Same one-../ join as hard. The sentence is the only difference.
+    (15, "dose", "easy"): ("bank_told", "matrix_1_15.yaml", "easy · receita 15", "easy-dose15"),
+    (15, "dose", "medium"): ("bank_hint", "matrix_1_15.yaml", "medium · arquivo 15", "med-dose15"),
+    (15, "dose", "hard"): ("bank_medium", "matrix_1_15.yaml", "hard · sem frase 15", "hard-dose15"),
+    (15, "sdose", "easy"): ("bank_told", "semantic_1_15.yaml", "easy · receita semântica 15", "easy-sdose15"),
+    (15, "sdose", "medium"): ("bank_hint", "semantic_1_15.yaml", "medium · arquivo semântica 15", "med-sdose15"),
+    (15, "sdose", "hard"): ("bank_medium", "semantic_1_15.yaml", "hard · sem frase semântica 15", "hard-sdose15"),
+    (30, "sdose", "easy"): ("bank_told", "semantic_1_30.yaml", "easy · receita semântica 30", "easy-sdose30"),
+    (30, "sdose", "medium"): ("bank_hint", "semantic_1_30.yaml", "medium · arquivo semântica 30", "med-sdose30"),
+    (30, "sdose", "hard"): ("bank_medium", "semantic_1_30.yaml", "hard · sem frase semântica 30", "hard-sdose30"),
+    (30, "dose", "easy"): ("bank_told", "matrix_1_30.yaml", "easy · receita 30", "easy-dose30"),
+    (30, "dose", "medium"): ("bank_hint", "matrix_1_30.yaml", "medium · arquivo 30", "med-dose30"),
+    (30, "dose", "hard"): ("bank_medium", "matrix_1_30.yaml", "hard · sem frase 30", "hard-dose30"),
 }
 
 _TOKEN = re.compile(
-    r"(\d+)\s*x\b|semantic_5x30\b|semantic_5x15\b|challenge_5_15\b|sem30\b|sem5\b|c515\b|d120\b|d60\b|d30\b|d15\b|d0\b|\bcontext(?:ual)?\b|nsem\b|sem\b|easy\b|hard\b|deepseek\b|glm\b|qwen\b|\bso\b|\bsomente\b"
+    r"(\d+)\s*x\b|semantic_1_30\b|semantic_1_15\b|semantic_5x30\b|semantic_5x15\b|challenge_5_15\b|matrix_1_30\b|matrix_1_15\b|sem30\b|sem5\b|c515\b|1_30\b|1_15\b|d120\b|d60\b|d30\b|d15\b|d0\b|\bdose\b|\bcontext(?:ual)?\b|nsem\b|sem\b|easy\b|medium\b|hard\b|deepseek\b|glm\b|qwen\b|\bso\b|\bsomente\b"
 )
 
 
@@ -118,7 +134,7 @@ def parse_grade(text: str) -> GradeSpec:
         nonlocal depth, relation
         if depth is None:
             raise GradeError("alvo sem profundidade")
-        if depth == 0 and relation:
+        if depth == 0 and relation not in {None, "", "dose"}:
             raise GradeError("D0 nao usa sem ou nsem")
         if depth != 0 and not relation:
             raise GradeError(f"D{depth} {target_word} precisa de sem ou nsem")
@@ -173,16 +189,40 @@ def parse_grade(text: str) -> GradeSpec:
                 raise GradeError("condicao incompleta")
             depth = 15
             relation = "sem5"
+        elif word in {"1_30", "matrix_1_30"}:
+            if depth is not None or relation is not None:
+                raise GradeError("condicao incompleta")
+            depth = 30
+            relation = "dose"
+        elif word == "semantic_1_30":
+            if depth is not None or relation is not None:
+                raise GradeError("condicao incompleta")
+            depth = 30
+            relation = "sdose"
+        elif word == "semantic_1_15":
+            if depth is not None or relation is not None:
+                raise GradeError("condicao incompleta")
+            depth = 15
+            relation = "sdose"
+        elif word in {"1_15", "matrix_1_15"}:
+            if depth is not None or relation is not None:
+                raise GradeError("condicao incompleta")
+            depth = 15
+            relation = "dose"
         elif word in {"d0", "d15", "d30", "d60", "d120"}:
             if depth is not None or relation is not None:
                 raise GradeError("condicao incompleta")
             depth = int(word[1:])
             relation = None
+        elif word == "dose":
+            if depth is None or relation is not None:
+                raise GradeError("dose exige uma profundidade sem outra política")
+            relation = "dose"
         elif word in {"sem", "nsem", "context", "contextual"}:
             if depth is None or relation is not None:
                 raise GradeError(f"{word} exige uma profundidade sem outra política")
             relation = "context" if word == "contextual" else word
-        elif word in {"easy", "hard"}:
+        elif word in {"easy", "medium", "hard"}:
             push(word)
         elif word in {"so", "somente"}:
             continue
